@@ -870,10 +870,48 @@ fn the_menus_and_their_defaults() {
     eprintln!("{} films, the slides {slides:?}", all.len());
     assert!(slides.contains(&"fujifilm_velvia_100"));
     assert!(!scans(&pack, DEFAULT_NEGATIVE));
+    let prints = papers(&pack);
     assert!(
-        papers(&pack)
+        prints
             .iter()
             .all(|s| pack.profile(&s.id).unwrap().is_print())
+    );
+    for id in ["kodak_2383", "kodak_2393"] {
+        assert!(prints.iter().any(|s| s.id == id), "{id}");
+    }
+    for id in [
+        "kodak_verita_200d",
+        "kodak_vision3_50d",
+        "kodak_vision3_250d",
+        "kodak_vision3_200t",
+        "kodak_vision3_500t",
+    ] {
+        assert!(all.iter().any(|s| s.id == id), "{id}");
+        assert_eq!(
+            default_paper(&pack, id).as_deref(),
+            Some("kodak_2383"),
+            "{id}"
+        );
+    }
+    let mut sidecar = greycard_edit::Sidecar::default();
+    sidecar.record(greycard_edit::Edit {
+        film: greycard_edit::Film {
+            enabled: true,
+            negative: "kodak_vision3_250d".into(),
+            paper: DEFAULT_PAPER.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let round_tripped =
+        greycard_edit::Sidecar::from_json(&sidecar.to_json(), &greycard_edit::Edit::default())
+            .unwrap();
+    assert_eq!(round_tripped.current().film.paper, DEFAULT_PAPER);
+    assert_eq!(
+        stage_with(&pack, &round_tripped.current().film, 0.0)
+            .unwrap()
+            .paper,
+        DEFAULT_PAPER
     );
     assert_eq!(
         default_paper(&pack, PRO_400H).as_deref(),
@@ -959,6 +997,51 @@ fn a_black_and_white_negative_prints_on_its_own_kind_by_default() {
         default_paper(&pack, "untargeted").as_deref(),
         Some("test_paper")
     );
+}
+
+/// A saved edit keeps the paper it already names when a negative's
+/// `target_print` (such as a cine print film under `K75P`) is available
+/// and becomes `default_paper`.
+#[test]
+fn a_saved_edit_keeps_its_paper_over_a_target_print() {
+    let mut pack = greycard_film::testing::synthetic_pack();
+    let mut print_film = pack.profiles["test_paper"].clone();
+    print_film.id = "test_print_film".into();
+    print_film.name = "Test Print Film".into();
+    print_film.support = greycard_film::pack::Support::Film;
+    print_film.viewing_illuminant = greycard_film::Illuminant::Kinoton75P;
+    pack.profiles.insert(print_film.id.clone(), print_film);
+    pack.profiles
+        .get_mut("test_film")
+        .unwrap()
+        .reference_illuminant = greycard_film::Illuminant::Incandescent;
+    pack.profiles.get_mut("test_film").unwrap().target_print = Some("test_print_film".into());
+    pack.hashes
+        .insert("test".into(), "saved_edit_keeps_paper".into());
+    let pack = Arc::new(pack);
+
+    assert_eq!(
+        default_paper(&pack, "test_film").as_deref(),
+        Some("test_print_film")
+    );
+
+    let mut sidecar = greycard_edit::Sidecar::default();
+    sidecar.record(greycard_edit::Edit {
+        film: greycard_edit::Film {
+            enabled: true,
+            negative: "test_film".into(),
+            paper: "test_paper".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let round_tripped =
+        greycard_edit::Sidecar::from_json(&sidecar.to_json(), &greycard_edit::Edit::default())
+            .unwrap();
+    assert_eq!(round_tripped.current().film.paper, "test_paper");
+    let stage = stage_with(&pack, &round_tripped.current().film, 0.0).unwrap();
+    assert_eq!(stage.negative, "test_film");
+    assert_eq!(stage.paper, "test_paper");
 }
 
 /// The slides are offered among the films, and scanned: the paper
