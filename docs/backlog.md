@@ -94,12 +94,15 @@ Requests nobody has agreed to yet. A line here is not a promise.
       barely changes and Acros + R does (GFX 50R), so a shifted one
       keeps its own group; the Ye and G filters and Monochrome are
       untested (PR 959)
-- [ ] The list of groups in Fit this camera's look takes the
-      height the       window has spare, not 200 px, with the buttons
-      always in view       (issue 1111)
-- [ ] - [ ] Camera Landscape on a Canon 60D gives a blue fringe that no
+- [ ] The list of groups in Fit this camera's look takes the height the
+      window has spare, not 200 px, with the buttons always in view
+      (issue 1111)
+- [ ] Camera Landscape on a Canon 60D gives a blue fringe that no
       other profile does and Defringe does not change; measure on the
       reporter's raw (issue 1072, 2026-12-28)
+- [ ] White balance's Tint shown and typed as -50 to +50, Duv times
+      1000, in the panel, the masks, and the history; saved edits keep
+      Duv (issue 1121, 2026-12-28)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -294,6 +297,9 @@ Requests nobody has agreed to yet. A line here is not a promise.
       intersected, without making it again (issue 1007)
 - [ ] One switch that turns off all generative AI, and the AI denoise
       with it, for photojournalists (asked 2026-12-19)
+- [ ] The mask types as equal tiles, icon over label, in three groups
+      (Draw, Detect, Range) with Fill frame below; maybe labels hidden
+      by a setting; after PR 1105 (issue 1119, 2026-12-28)
 
 ### Develop tools and film
 
@@ -503,11 +509,11 @@ Requests nobody has agreed to yet. A line here is not a promise.
       since a sync never carries it (Reddit, 2026-12-28)
 - [ ] Film on JPEGs, TIFFs, and other non-raw pictures, as spektrafilm's
       video plugins allow (issue 1093)
-- [ ] - [ ] The Color Grading and Tint wheels turned about 80 degrees
+- [ ] The Color Grading and Tint wheels turned about 80 degrees
       counterclockwise, so a color sits about where the vectorscope
       shows it; the drawing and the drag only, saved hues stay (issue
       1109)
-- [ ] - [ ] The brush Size sliders (Heal, Clone, and the mask brushes)
+- [ ] The brush Size sliders (Heal, Clone, and the mask brushes)
       logarithmic, so small sizes get more of the travel (issue 54,
       2026-12-28)
 
@@ -744,19 +750,21 @@ Requests nobody has agreed to yet. A line here is not a promise.
       add one and Shift+click for a run, their frames shown together;
       the actions that take the open folder (import, new folder, the
       watcher) need a rule for several (issue 903)
-- [ ] - [ ] One lens under several spellings in the Lens filter (the
-      owner,       2026-12-28): a lens is listed by its EXIF name as
-      each file       spells it, so a camera's raw, its JPEG, a DNG or
-      an export another       program wrote, and an older firmware each
-      add a row. Group rows       whose names differ only in case,
-      spacing, or a leading maker's       name; never merge on a guess
-- [ ] - [ ] Names sorted with runs of digits read as numbers and
-      capitals       ignored, in every order's ties too, so frame 2
-      comes before 10;       one comparison for the index and the lists
-      in memory, which the       roots' name order can share (issue
-      1110)
-- [ ] - [ ] Thumbnails for video clips, made by greycard itself, after
+- [ ] One lens under several spellings in the Lens filter (the owner,
+      2026-12-28): a lens is listed by its EXIF name as each file spells
+      it, so a camera's raw, its JPEG, a DNG or an export another
+      program wrote, and an older firmware each add a row. Group rows
+      whose names differ only in case, spacing, or a leading maker's
+      name; never merge on a guess
+- [ ] Names sorted with runs of digits read as numbers and capitals
+      ignored, in every order's ties too, so frame 2 comes before 10;
+      one comparison for the index and the lists in memory, which the
+      roots' name order can share (issue 1110)
+- [ ] Thumbnails for video clips, made by greycard itself, after
       the plain tile (discussion 924, 2026-12-28)
+- [ ] New version and New version from the original stay dimmed in the
+      Grid after the Loupe, until a trip to Develop: the culling flag
+      outlives the Loupe (issue 1132, 2026-12-28)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -879,8 +887,10 @@ Requests nobody has agreed to yet. A line here is not a promise.
       place of LZW would save about 22% (research, 2026-12-24)
 - [ ] A tag added in Immich, written only to `digiKam:TagsList`, read
       back as a keyword despite §973's last-writer rule (discussion 292)
-- [ ] - [ ] An option to keep the export menu open after Add to queue
+- [ ] An option to keep the export menu open after Add to queue
       (PR 908, 2026-12-28)
+- [ ] A text and a PNG watermark on one export, each with its own
+      place, size, margin, and opacity (issue 1126, 2026-12-28)
 
 ### Speed and memory
 
@@ -1266,6 +1276,8 @@ Requests nobody has agreed to yet. A line here is not a promise.
 - [ ] A right-click on a slider puts the cursor in its number, as
       darktable's does; on a two-handle slider, the nearer handle's
       number (issue 914)
+- [ ] A small dot on a section's header once it has been edited
+      (discussion 1124, 2026-12-28)
 
 ## Leftovers
 
@@ -1365,14 +1377,13 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       other with no warning; an alias is offered without the short make,
       so sync can leave a fitting profile out; the table's guard test
       tries two of the four spellings; GX7 II and GX80/GX85 stay apart
-- [ ] - [ ] On Linux the grid and the filmstrip draw thumbnails without
-      the       monitor's conversion, so on a wide-gamut screen the same
-      camera       JPEG looks darker and stronger there than in the
-      Loupe (found       2026-12-28); and an embedded JPEG's own color
-      space is never read
-- [ ] - [ ] Fit this camera's look, for a folder with no JPEGs beside
-      its       raws: the index path counts subfolders' frames when it
-      splits       recipes (PR 1102's review)
+- [ ] On Linux the grid and the filmstrip draw thumbnails without the
+      monitor's conversion, so on a wide-gamut screen the same camera
+      JPEG looks darker and stronger there than in the Loupe (found
+      2026-12-28); and an embedded JPEG's own color space is never read
+- [ ] Fit this camera's look, for a folder with no JPEGs beside its
+      raws: the index path counts subfolders' frames when it splits
+      recipes (PR 1102's review)
 
 ### Raw development: cameras, lenses, and image quality
 
@@ -2438,21 +2449,20 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
       copies takes a moved file's row and stack can differ from a walk
       from the root, and a share that does not answer at launch starts
       from its root (2026-12-27)
-- [ ] - [ ] Tethering's leftovers (§1100): nothing for Nikon or Sony has
-      met       a camera; Canon's "put back" trusts the camera's OK and
-      does not       read the value back; the probe's printing can panic
-      on a closed       pipe and then puts nothing back; after Enter
-      only one       computer-only file is waited for, so the second of
-      a raw and JPEG       pair can be lost; a short Nikon frame that
-      ended well is kept and       deleted from the camera though a
-      second read was possible; an old       bulb value can block a
-      Nikon release; Canon's finish leaves the       session open on a
-      failure; a Sony's "NOT put back" for where       photos go can be
-      wrong; no deadline over a whole call; Ctrl-C and       an unplug
-      put nothing back; macOS's camera service and Windows's
+- [ ] Tethering's leftovers (§1100): nothing for Nikon or Sony has met a
+      camera; Canon's "put back" trusts the camera's OK and does not
+      read the value back; the probe's printing can panic on a closed
+      pipe and then puts nothing back; after Enter only one
+      computer-only file is waited for, so the second of a raw and JPEG
+      pair can be lost; a short Nikon frame that ended well is kept and
+      deleted from the camera though a second read was possible; an old
+      bulb value can block a Nikon release; Canon's finish leaves the
+      session open on a failure; a Sony's "NOT put back" for where
+      photos go can be wrong; no deadline over a whole call; Ctrl-C and
+      an unplug put nothing back; macOS's camera service and Windows's
       driver still stand between the probe and a camera
-- [ ] - [ ] Export's position rule falls back to a shared `IMG.xmp`
-      where       the window and the index do not (PR 1116's review)
+- [ ] Export's position rule falls back to a shared `IMG.xmp` where the
+      window and the index do not (PR 1116's review)
 
 ### Merge: HDR, panorama, and focus stacks
 
@@ -3313,6 +3323,6 @@ What a landing or a review left behind, too fine to plan from alone. Read a them
 - [ ] Last used forgets a kept Portrait when a ratio is picked on a
       frame that already stands that way, so the next wide frame opens
       wide; only the switch should change it (PR 900)
-- [ ] - [ ] A delete landing in the same instant as a newly opened list
+- [ ] A delete landing in the same instant as a newly opened list
       may keep the old list's scroll: `drop_files` lacks the new-list
       guard the stacks' hold has (§592, read 2026-12-28, not tried)
