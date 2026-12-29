@@ -7,10 +7,10 @@ use greycard_core::develop::DevelopSettings;
 use greycard_core::develop::denoise::{DenoiseOptions, Strength};
 
 use crate::{
-    BlackWhite, Camera, Color, Curves, Demosaic, Detail, DisplayCurve, Effects, Film, Geometry,
-    Grading, HotPixels, Lens, LensBlur, Light, Loader, LocalWhite, LookLut, Mask, Mixer, Negative,
-    Noise, OutputSharpen, Result, Sharpen, Tint, VERSION, WhiteBalance, grain, mask, migrate,
-    retouch, vignette,
+    AgxOptions, BlackWhite, Camera, Color, Curves, Demosaic, Detail, DisplayCurve, Effects, Film,
+    Geometry, Grading, HotPixels, Lens, LensBlur, Light, Loader, LocalWhite, LookLut, Mask, Mixer,
+    Negative, Noise, OutputSharpen, Result, Sharpen, Tint, VERSION, WhiteBalance, grain, mask,
+    migrate, retouch, vignette,
 };
 
 /// A development, described.
@@ -37,6 +37,10 @@ pub struct Edit {
     #[serde(skip_serializing_if = "DisplayCurve::is_channels")]
     #[serde(deserialize_with = "crate::meta::newer_loose")]
     pub display_curve: DisplayCurve,
+    /// AgX primaries and density customizations. Left out of a sidecar
+    /// at its default (Blender's Rec.2020 formation, zero density).
+    #[serde(default, skip_serializing_if = "AgxOptions::is_default")]
+    pub agx_options: AgxOptions,
     pub white_balance: WhiteBalance,
     /// Left out, its Strength is 1.5 ([`Noise::STRENGTH_LEFT_OUT`]).
     #[serde(default = "Noise::left_out")]
@@ -762,6 +766,7 @@ impl Default for Edit {
             frame_pending: false,
             light: Light::default(),
             display_curve: DisplayCurve::default(),
+            agx_options: AgxOptions::default(),
             white_balance: WhiteBalance::default(),
             noise: Noise::default(),
             detail: Detail::default(),

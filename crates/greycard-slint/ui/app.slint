@@ -2187,6 +2187,21 @@ export component App inherits Window {
     in-out property <bool> light-enabled: true;
     // The display curve: per channel, on a norm or AgX, by name.
     in-out property <string> display-curve: "Per channel";
+    in-out property <bool> agx-options-open: false;
+    in-out property <float> agx-atten-r: 0.359969;
+    in-out property <float> agx-atten-g: 0.306262;
+    in-out property <float> agx-atten-b: 0.198349;
+    in-out property <float> agx-rot-r: 2.1398;
+    in-out property <float> agx-rot-g: -1.2283;
+    in-out property <float> agx-rot-b: -3.0517;
+    in-out property <bool> agx-reverse-all: false;
+    in-out property <float> agx-purity-r: 0.323174;
+    in-out property <float> agx-purity-g: 0.283256;
+    in-out property <float> agx-purity-b: 0.037433;
+    in-out property <float> agx-rev-rot-r: 0;
+    in-out property <float> agx-rev-rot-g: 0;
+    in-out property <float> agx-rev-rot-b: 0;
+    in-out property <float> agx-density: 0;
     in-out property <bool> noise-enabled: true;
     in-out property <bool> lens-enabled: true;
     in-out property <bool> vignette-enabled: true;
@@ -7711,6 +7726,21 @@ export component App inherits Window {
                                     display-curve <=> root.display-curve;
                                     show-display-curve: root.target == 0 && root.raw-input;
                                     display-curve-inert: (root.camera-tone-curve && root.camera-profile-has-curve) || root.film-acting;
+                                    agx-options-open <=> root.agx-options-open;
+                                    agx-atten-r <=> root.agx-atten-r;
+                                    agx-atten-g <=> root.agx-atten-g;
+                                    agx-atten-b <=> root.agx-atten-b;
+                                    agx-rot-r <=> root.agx-rot-r;
+                                    agx-rot-g <=> root.agx-rot-g;
+                                    agx-rot-b <=> root.agx-rot-b;
+                                    agx-reverse-all <=> root.agx-reverse-all;
+                                    agx-purity-r <=> root.agx-purity-r;
+                                    agx-purity-g <=> root.agx-purity-g;
+                                    agx-purity-b <=> root.agx-purity-b;
+                                    agx-rev-rot-r <=> root.agx-rev-rot-r;
+                                    agx-rev-rot-g <=> root.agx-rev-rot-g;
+                                    agx-rev-rot-b <=> root.agx-rev-rot-b;
+                                    agx-density <=> root.agx-density;
                                     collapsed-light <=> root.collapsed-light;
                                     opened-alone => { root.alone-with-masks(); }
                                     target-name <=> root.target-name;

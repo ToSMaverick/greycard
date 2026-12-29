@@ -100,6 +100,7 @@ pub fn moved(a: &Edit, b: &Edit) -> Vec<Setting> {
         frame_pending: _,
         light,
         display_curve,
+        agx_options,
         white_balance,
         noise,
         detail,
@@ -154,6 +155,12 @@ pub fn moved(a: &Edit, b: &Edit) -> Vec<Setting> {
     }
     section!(light, "light");
     section!(display_curve, "display_curve");
+    field(
+        "agx_options",
+        *agx_options != b.agx_options,
+        &|| agx_value(agx_options),
+        &|| agx_value(&b.agx_options),
+    );
     section!(white_balance, "white_balance");
     section!(noise, "noise");
     section!(detail, "detail");
@@ -276,17 +283,76 @@ pub fn put_back(edit: &Edit, settings: &[Setting], base: &Edit) -> Option<Edit> 
         return Some(edit.clone());
     }
     let mut out = value(edit);
-    let from = value(base);
+    let mut from = value(base);
+    let has_agx = settings
+        .iter()
+        .any(|s| matches!(s.path.first(), Some(Seg::Key(k)) if k == "agx_options"));
+    if has_agx {
+        expand_agx_options(&mut out, &edit.agx_options);
+        expand_agx_options(&mut from, &base.agx_options);
+    }
     for s in settings {
         let (last, parents) = s.path.split_last()?;
         let target = walk_mut(&mut out, parents)?;
         let source = walk(&from, parents).and_then(|v| step(v, last));
         set(target, last, source.cloned())?;
     }
+    if has_agx {
+        collapse_agx_options(&mut out)?;
+    }
     let mut put: Edit = serde_json::from_value(out).ok()?;
     // Not written, so not in the JSON: the edit's own.
     put.unturned = edit.unturned;
     Some(put)
+}
+
+const AGX_TRIPLETS: [&str; 4] = [
+    "attenuation",
+    "rotation",
+    "purity_boost",
+    "reverse_rotation",
+];
+
+fn agx_value(o: &crate::AgxOptions) -> Value {
+    let mut v = value(o);
+    if let Some(obj) = v.as_object_mut() {
+        for key in AGX_TRIPLETS {
+            if let Some(arr) = obj.get(key).and_then(Value::as_array).cloned()
+                && arr.len() == 3
+            {
+                let mut m = Map::new();
+                m.insert("r".into(), arr[0].clone());
+                m.insert("g".into(), arr[1].clone());
+                m.insert("b".into(), arr[2].clone());
+                obj.insert(key.into(), Value::Object(m));
+            }
+        }
+    }
+    v
+}
+
+fn expand_agx_options(root: &mut Value, opts: &crate::AgxOptions) {
+    if let Some(obj) = root.as_object_mut() {
+        obj.insert("agx_options".into(), agx_value(opts));
+    }
+}
+
+fn collapse_agx_options(root: &mut Value) -> Option<()> {
+    let obj = root
+        .as_object_mut()?
+        .get_mut("agx_options")?
+        .as_object_mut()?;
+    for key in AGX_TRIPLETS {
+        if let Some(m) = obj.get(key).and_then(Value::as_object) {
+            let arr = vec![
+                m.get("r")?.clone(),
+                m.get("g")?.clone(),
+                m.get("b")?.clone(),
+            ];
+            obj.insert(key.into(), Value::Array(arr));
+        }
+    }
+    Some(())
 }
 
 /// `t` as JSON, its numbers as the file writes them.

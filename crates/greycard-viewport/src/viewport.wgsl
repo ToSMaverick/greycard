@@ -309,6 +309,17 @@ struct Params {
     // The frame positions they are shown within, lowest (xy) and highest
     // (zw): the crop, while the frame is the turned source's bounds.
     edge_within: vec4<f32>,
+    // Custom AgX primaries matrices (rows in `.xyz`) and density in
+    // `agx_inset0.w`.
+    agx_inset0: vec4<f32>,
+    agx_inset1: vec4<f32>,
+    agx_inset2: vec4<f32>,
+    agx_uninset0: vec4<f32>,
+    agx_uninset1: vec4<f32>,
+    agx_uninset2: vec4<f32>,
+    agx_outset0: vec4<f32>,
+    agx_outset1: vec4<f32>,
+    agx_outset2: vec4<f32>,
 };
 
 // A local adjustment: its look's parameters as the global ones are
@@ -3151,16 +3162,19 @@ const AGX_HUE_KEPT: f32 = 0.4;
 const AGX_LOOK_POWER: f32 = 1.0912;
 // Rec.2020's luminance weights the rails read, darktable's.
 const AGX_LUMA: vec3<f32> = vec3<f32>(0.26581804, 0.59846986, 0.1357121);
-// Blender's inset, its inverse, and its outset, rows.
-const AGX_INSET_0: vec3<f32> = vec3<f32>(0.85662715, 0.09512124, 0.048251606);
-const AGX_INSET_1: vec3<f32> = vec3<f32>(0.13731897, 0.76124199, 0.10143904);
-const AGX_INSET_2: vec3<f32> = vec3<f32>(0.11189821, 0.07679942, 0.81130237);
-const AGX_UNINSET_0: vec3<f32> = vec3<f32>(1.197441077, -0.144261513, -0.053179564);
-const AGX_UNINSET_1: vec3<f32> = vec3<f32>(-0.196474626, 1.354095131, -0.157620505);
-const AGX_UNINSET_2: vec3<f32> = vec3<f32>(-0.146557417, -0.108284059, 1.254841476);
-const AGX_OUTSET_0: vec3<f32> = vec3<f32>(1.1271006, -0.11060664, -0.016493931);
-const AGX_OUTSET_1: vec3<f32> = vec3<f32>(-0.14132975, 1.1578237, -0.016493931);
-const AGX_OUTSET_2: vec3<f32> = vec3<f32>(-0.14132975, -0.11060664, 1.2519364);
+
+// Saturation density in linear Rec.2020, as `apply_density` in `agx.rs`:
+// neutrals stay untouched while saturated colors darken smoothly.
+fn agx_density(c: vec3<f32>, density: f32) -> vec3<f32> {
+    if (density <= 0.0) {
+        return c;
+    }
+    let hi = max(max(c.x, c.y), c.z);
+    let lo = min(min(c.x, c.y), c.z);
+    let s = select(0.0, (hi - lo) / hi, hi > 0.0);
+    let factor = pow(1.0 / (1.0 + 0.5 * s * s), density);
+    return c * factor;
+}
 
 fn agx_mat(r0: vec3<f32>, r1: vec3<f32>, r2: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(dot(r0, c), dot(r1, c), dot(r2, c));
@@ -3278,8 +3292,8 @@ fn agx_sigmoid(x: vec3<f32>) -> vec3<f32> {
 // then the power, the log clamped at zero before it as OCIO's CDL
 // does; returns the graded color's log2 per channel.
 fn agx_look_log2(scene: vec3<f32>) -> vec3<f32> {
-    let c = agx_compensate(scene, AGX_LUMA);
-    let inset = agx_mat(AGX_INSET_0, AGX_INSET_1, AGX_INSET_2, c);
+    let c = agx_density(agx_compensate(scene, AGX_LUMA), p.agx_inset0.w);
+    let inset = agx_mat(p.agx_inset0.xyz, p.agx_inset1.xyz, p.agx_inset2.xyz, c);
     var x = (log2(max(inset, vec3<f32>(1e-30))) - AGX_LOOK_LOG_MIN) / AGX_LOOK_LOG_RANGE;
     x = vec3<f32>(agx_shadows(x.x, 0.2, 0.22), agx_shadows(x.y, 0.2, 0.22), agx_shadows(x.z, 0.2, 0.22));
     x = vec3<f32>(agx_shadows(x.x, 0.35, 0.225625), agx_shadows(x.y, 0.35, 0.225625), agx_shadows(x.z, 0.35, 0.225625));
@@ -3296,14 +3310,14 @@ fn agx_form_inset(inset: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
     let lin = pow(agx_sigmoid(x), vec3<f32>(AGX_GAMMA));
     let after = agx_hsv(lin);
     let mixed = agx_hsv_to_rgb(agx_lerp_hue(before.x, after.x, AGX_HUE_KEPT), after.y, after.z);
-    return clamp(agx_mat(AGX_OUTSET_0, AGX_OUTSET_1, AGX_OUTSET_2, mixed), vec3<f32>(0.0), vec3<f32>(1.0));
+    return clamp(agx_mat(p.agx_outset0.xyz, p.agx_outset1.xyz, p.agx_outset2.xyz, mixed), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
 // The formation on a Rec.2020 color, as `Agx::form`: the rail, the
 // inset, then the above.
 fn agx_form(scene: vec3<f32>) -> vec3<f32> {
     let c = agx_compensate(scene, AGX_LUMA);
-    let inset = agx_mat(AGX_INSET_0, AGX_INSET_1, AGX_INSET_2, c);
+    let inset = agx_mat(p.agx_inset0.xyz, p.agx_inset1.xyz, p.agx_inset2.xyz, c);
     return agx_form_inset(inset, log2(max(inset, vec3<f32>(1e-30))));
 }
 
@@ -3317,7 +3331,7 @@ fn tone_agx(scene: vec3<f32>) -> vec3<f32> {
     }
     let l = agx_look_log2(scene * p.agx.x);
     let inset = exp2(l);
-    let back = agx_mat(AGX_UNINSET_0, AGX_UNINSET_1, AGX_UNINSET_2, inset);
+    let back = agx_mat(p.agx_uninset0.xyz, p.agx_uninset1.xyz, p.agx_uninset2.xyz, inset);
     if (all(back >= vec3<f32>(0.0))) {
         return agx_form_inset(inset, l);
     }

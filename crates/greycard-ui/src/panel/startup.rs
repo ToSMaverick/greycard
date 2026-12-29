@@ -3234,6 +3234,7 @@ pub(crate) fn view_of(edit: &Edit, d: Drawn, shown: Shown) -> View {
         tint,
         curves,
         display_curve,
+        agx_options,
         vignette,
         grain,
         film_grain,
@@ -3281,6 +3282,7 @@ pub(crate) fn view_of(edit: &Edit, d: Drawn, shown: Shown) -> View {
         canvas: shown.canvas,
         source: d.kind.lifted(edit),
         display_curve,
+        agx_options,
         profile_tone: d.tone,
         source_turn: d.lag,
     }

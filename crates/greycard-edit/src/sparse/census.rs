@@ -55,18 +55,18 @@ use crate::negative::{BaseSource, Negative, NegativeKind};
 use crate::retouch::{self, Patch, Retouch};
 use crate::sections::{WhiteMode, WhiteOffset, WhiteWire};
 use crate::{
-    Adjustment, BlackWhite, Camera, Color, Curves, Demosaic, Detail, DisplayCurve, Edit, Effects,
-    Grading, HotPixels, Learned, Lens, LensChoice, LensMode, Light, LocalGrain, LocalWhite, Look,
-    LookLut, Mixer, Noise, OutputSharpen, Parametric, Sharpen, Tint, Tone, VERSION, Vignette,
-    WhiteBalance,
+    Adjustment, AgxOptions, BlackWhite, Camera, Color, Curves, Demosaic, Detail, DisplayCurve,
+    Edit, Effects, Grading, HotPixels, Learned, Lens, LensChoice, LensMode, Light, LocalGrain,
+    LocalWhite, Look, LookLut, Mixer, Noise, OutputSharpen, Parametric, Sharpen, Tint, Tone,
+    VERSION, Vignette, WhiteBalance,
     camera::ProfileChoice,
     grading::Range,
     grading::Wheel,
     grain::Grain,
     harmony::{Harmony, Rule},
     levels::{
-        CURVATURE_LEVEL, FILL_EDGE_LEVEL, FILL_FRAME_LEVEL, HARMONY_LEVEL, NEGATIVE_LEVEL,
-        PERSPECTIVE_STRENGTH_LEVEL, QUICK_BRUSH_LEVEL,
+        AGX_OPTIONS_LEVEL, CURVATURE_LEVEL, FILL_EDGE_LEVEL, FILL_FRAME_LEVEL, HARMONY_LEVEL,
+        NEGATIVE_LEVEL, PERSPECTIVE_STRENGTH_LEVEL, QUICK_BRUSH_LEVEL,
     },
     look::LutChoice,
 };
@@ -177,6 +177,7 @@ pub(crate) const LATER: &[(&str, u32, &str)] = &[
     ("enum Range::Shadows", HARMONY_LEVEL, "variant"),
     ("enum Range::Midtones", HARMONY_LEVEL, "variant"),
     ("enum Range::Highlights", HARMONY_LEVEL, "variant"),
+    ("agx_options", AGX_OPTIONS_LEVEL, "{}"),
 ];
 
 /// What a reader fills at 10, and the variants at 10: with their paths
@@ -541,6 +542,7 @@ pub(crate) fn tree(edit: &Edit) -> Value {
         frame_pending,
         light => light_tree,
         display_curve => en_of(display_curve_enum),
+        agx_options => agx_options_tree,
         white_balance => white_balance_tree,
         noise => noise_tree,
         detail => detail_tree,
@@ -1223,6 +1225,20 @@ fn more_tree(s: &retouch::Stroke) -> Value {
     take!(s, retouch::Stroke { points, radius })
 }
 
+fn agx_options_tree(o: &AgxOptions) -> Value {
+    take!(
+        o,
+        AgxOptions {
+            attenuation,
+            rotation,
+            reverse_all,
+            purity_boost,
+            reverse_rotation,
+            density,
+        }
+    )
+}
+
 /// The golden edits and two more that hold, away from its default,
 /// each field no golden edit does: between them every field of the
 /// tree is one serde writes, every list and option is filled, and every
@@ -1232,6 +1248,14 @@ pub(crate) fn edits() -> Vec<(&'static str, Edit)> {
     let mut e = crate::sidecar::placed_tests::everything();
     e.frame_pending = true;
     e.display_curve = DisplayCurve::Agx;
+    e.agx_options = AgxOptions {
+        attenuation: [0.12, 0.35, 0.0],
+        rotation: [7.0, -3.0, -8.0],
+        reverse_all: true,
+        purity_boost: [0.29, 0.26, 0.05],
+        reverse_rotation: [2.0, -1.2, -3.6],
+        density: 0.4,
+    };
     e.light.baseline = Some(0.4);
     e.light.tone.midtones = 0.2;
     e.noise.learned_chroma_strength = 0.6;
@@ -2290,6 +2314,7 @@ fn an_edit_without_a_lift_keeps_its_floor_and_writes_none() {
         e.geometry.strength = crate::geometry::FULL_STRENGTH;
         e.own_render = None;
         e.own_tone_curve = false;
+        e.agx_options = AgxOptions::default();
         e.grading.harmony = None;
         for a in &mut e.adjustments {
             a.look.grading.harmony = None;

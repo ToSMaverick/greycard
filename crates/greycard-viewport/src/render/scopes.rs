@@ -64,6 +64,7 @@ pub(super) struct EditKey {
     /// tones.
     source: Source,
     display_curve: greycard_edit::DisplayCurve,
+    agx_options: greycard_edit::AgxOptions,
     profile_tone: Option<greycard_render::profile_tone::ProfileTone>,
 }
 
@@ -92,6 +93,7 @@ impl EditKey {
             source_turn: v.source_turn,
             source: v.source,
             display_curve: v.display_curve,
+            agx_options: v.agx_options,
             profile_tone: v.profile_tone.clone(),
         }
     }

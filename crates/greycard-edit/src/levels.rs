@@ -77,6 +77,9 @@ pub const HARMONY_LEVEL: u32 = 41;
 /// named number, settled at landing.
 pub const CREDIT_LEVEL: u32 = 42;
 
+/// The level of AgX primaries and density customizations.
+pub const AGX_OPTIONS_LEVEL: u32 = 43;
+
 /// Every level, in order.
 pub const LEVELS: &[Level] = &[
     // 2026-11-27: a grain's Roughness away from its default. A build at
@@ -351,6 +354,11 @@ pub const LEVELS: &[Level] = &[
                     .iter()
                     .any(|a| a.look.grading.harmony.is_some())
         },
+    },
+    Level {
+        level: AGX_OPTIONS_LEVEL,
+        name: "agx_options",
+        holds: |e| !e.agx_options.is_default(),
     },
 ];
 

@@ -88,6 +88,79 @@ impl DisplayCurve {
     }
 }
 
+/// Customizations for AgX: Rec.2020 primary attenuation and rotation
+/// before tone mapping, purity boost and reverse rotation after tone
+/// mapping, and a saturation density curve before the inset. Defaults
+/// match Blender's Rec.2020 AgX formation with zero density.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgxOptions {
+    /// Pre-tone-mapping primary attenuation toward D65 white (0.0..=1.0).
+    pub attenuation: [f32; 3],
+    /// Pre-tone-mapping primary rotation in degrees (-30.0..=30.0).
+    pub rotation: [f32; 3],
+    /// When true, `outset` is the exact inverse of `inset` and the
+    /// post-tone-mapping controls are ignored.
+    pub reverse_all: bool,
+    /// Post-tone-mapping primary purity boost (0.0..=1.0).
+    pub purity_boost: [f32; 3],
+    /// Post-tone-mapping primary reverse rotation in degrees (-30.0..=30.0).
+    pub reverse_rotation: [f32; 3],
+    /// Saturation density strength applied before the inset (0.0..=1.5).
+    pub density: f32,
+}
+
+impl Default for AgxOptions {
+    fn default() -> Self {
+        Self {
+            attenuation: Self::DEFAULT_ATTENUATION,
+            rotation: Self::DEFAULT_ROTATION,
+            reverse_all: false,
+            purity_boost: Self::DEFAULT_PURITY_BOOST,
+            reverse_rotation: Self::DEFAULT_REVERSE_ROTATION,
+            density: 0.0,
+        }
+    }
+}
+
+impl AgxOptions {
+    pub const DEFAULT_ATTENUATION: [f32; 3] = [0.359_969, 0.306_262, 0.198_349];
+    pub const DEFAULT_ROTATION: [f32; 3] = [2.1398, -1.2283, -3.0517];
+    pub const DEFAULT_PURITY_BOOST: [f32; 3] = [0.323_174, 0.283_256, 0.037_433];
+    pub const DEFAULT_REVERSE_ROTATION: [f32; 3] = [0.0, 0.0, 0.0];
+
+    pub const MAX_AMOUNT: f32 = 0.99;
+    pub const MAX_ROTATION: f32 = 30.0;
+    pub const MAX_DENSITY: f32 = 1.5;
+
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn has_default_primaries(&self) -> bool {
+        self.attenuation == Self::DEFAULT_ATTENUATION
+            && self.rotation == Self::DEFAULT_ROTATION
+            && !self.reverse_all
+            && self.purity_boost == Self::DEFAULT_PURITY_BOOST
+            && self.reverse_rotation == Self::DEFAULT_REVERSE_ROTATION
+    }
+
+    pub fn clamped(self) -> Self {
+        Self {
+            attenuation: self.attenuation.map(|v| v.clamp(0.0, Self::MAX_AMOUNT)),
+            rotation: self
+                .rotation
+                .map(|v| v.clamp(-Self::MAX_ROTATION, Self::MAX_ROTATION)),
+            reverse_all: self.reverse_all,
+            purity_boost: self.purity_boost.map(|v| v.clamp(0.0, Self::MAX_AMOUNT)),
+            reverse_rotation: self
+                .reverse_rotation
+                .map(|v| v.clamp(-Self::MAX_ROTATION, Self::MAX_ROTATION)),
+            density: self.density.clamp(0.0, Self::MAX_DENSITY),
+        }
+    }
+}
+
 /// Brightness and the tone curve.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

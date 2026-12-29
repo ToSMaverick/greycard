@@ -3,7 +3,7 @@
 // grain, the demosaic.
 
 import { Theme, LabelColumn } from "../theme.slint";
-import { Section, AltView, EditSlider, RangeSlider, Steps, Toggle, Segmented, PanelButton } from "../controls.slint";
+import { Section, AltView, EditSlider, RangeSlider, Steps, Toggle, Segmented, PanelButton, Fold } from "../controls.slint";
 import { MenuOption, DropdownButton } from "../kit/dropdown.slint";
 import { ModelLine } from "../structs.slint";
 
@@ -26,6 +26,21 @@ export component LightSection inherits Section {
     // curve's place: the choice is dimmed and takes no input, and what
     // it says is kept for when the profile's curve is switched off.
     in property <bool> display-curve-inert;
+    in-out property <bool> agx-options-open;
+    in-out property <float> agx-atten-r;
+    in-out property <float> agx-atten-g;
+    in-out property <float> agx-atten-b;
+    in-out property <float> agx-rot-r;
+    in-out property <float> agx-rot-g;
+    in-out property <float> agx-rot-b;
+    in-out property <bool> agx-reverse-all;
+    in-out property <float> agx-purity-r;
+    in-out property <float> agx-purity-g;
+    in-out property <float> agx-purity-b;
+    in-out property <float> agx-rev-rot-r;
+    in-out property <float> agx-rev-rot-g;
+    in-out property <float> agx-rev-rot-b;
+    in-out property <float> agx-density;
     in-out property <bool> collapsed-light;
     in-out property <string> target-name;
     /// The open frame is a raw, which Auto reads.
@@ -179,6 +194,242 @@ export component LightSection inherits Section {
             equal-width: true;
             current <=> root.display-curve;
             selected(v) => { root.view-changed(); }
+        }
+    }
+    if root.show-display-curve && root.display-curve == "AgX": VerticalLayout {
+        spacing: Theme.space-1;
+        padding-top: Theme.space-1;
+        Fold {
+            title: @tr("AgX options");
+            open <=> root.agx-options-open;
+        }
+        if root.agx-options-open: VerticalLayout {
+            spacing: Theme.space-1;
+            property <bool> agx-live: !root.display-curve-inert;
+            property <bool> agx-after-live: !root.display-curve-inert && !root.agx-reverse-all;
+
+            Text {
+                text: @tr("Before tone mapping");
+                color: Theme.text-secondary;
+                font-size: Theme.font-xs;
+            }
+            EditSlider {
+                label: @tr("Red attenuation");
+                minimum: 0;
+                maximum: 0.99;
+                default: 0.359969;
+                step: 0.001;
+                steps: { small: 0.005, big: 0.05, fine: 0.001 };
+                scale: 100;
+                enabled: parent.agx-live;
+                value <=> root.agx-atten-r;
+                text: round(root.agx-atten-r * 1000) / 10 + "%";
+                changed(v) => { root.view-changed(); }
+            }
+            EditSlider {
+                label: @tr("Red rotation");
+                minimum: -30;
+                maximum: 30;
+                default: 2.1398;
+                step: 0.1;
+                steps: { small: 0.5, big: 5, fine: 0.1 };
+                enabled: parent.agx-live;
+                value <=> root.agx-rot-r;
+                text: (root.agx-rot-r >= 0 ? "+" : "") + round(root.agx-rot-r * 10) / 10 + "°";
+                changed(v) => { root.view-changed(); }
+            }
+            EditSlider {
+                label: @tr("Green attenuation");
+                minimum: 0;
+                maximum: 0.99;
+                default: 0.306262;
+                step: 0.001;
+                steps: { small: 0.005, big: 0.05, fine: 0.001 };
+                scale: 100;
+                enabled: parent.agx-live;
+                value <=> root.agx-atten-g;
+                text: round(root.agx-atten-g * 1000) / 10 + "%";
+                changed(v) => { root.view-changed(); }
+            }
+            EditSlider {
+                label: @tr("Green rotation");
+                minimum: -30;
+                maximum: 30;
+                default: -1.2283;
+                step: 0.1;
+                steps: { small: 0.5, big: 5, fine: 0.1 };
+                enabled: parent.agx-live;
+                value <=> root.agx-rot-g;
+                text: (root.agx-rot-g >= 0 ? "+" : "") + round(root.agx-rot-g * 10) / 10 + "°";
+                changed(v) => { root.view-changed(); }
+            }
+            EditSlider {
+                label: @tr("Blue attenuation");
+                minimum: 0;
+                maximum: 0.99;
+                default: 0.198349;
+                step: 0.001;
+                steps: { small: 0.005, big: 0.05, fine: 0.001 };
+                scale: 100;
+                enabled: parent.agx-live;
+                value <=> root.agx-atten-b;
+                text: round(root.agx-atten-b * 1000) / 10 + "%";
+                changed(v) => { root.view-changed(); }
+            }
+            EditSlider {
+                label: @tr("Blue rotation");
+                minimum: -30;
+                maximum: 30;
+                default: -3.0517;
+                step: 0.1;
+                steps: { small: 0.5, big: 5, fine: 0.1 };
+                enabled: parent.agx-live;
+                value <=> root.agx-rot-b;
+                text: (root.agx-rot-b >= 0 ? "+" : "") + round(root.agx-rot-b * 10) / 10 + "°";
+                changed(v) => { root.view-changed(); }
+            }
+
+            Text {
+                text: @tr("After tone mapping");
+                color: Theme.text-secondary;
+                font-size: Theme.font-xs;
+            }
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                Toggle {
+                    label: @tr("Reverse all");
+                    enabled: !root.display-curve-inert;
+                    checked <=> root.agx-reverse-all;
+                    toggled => { root.view-changed(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                PanelButton {
+                    text: @tr("Set from above");
+                    enabled: !root.display-curve-inert;
+                    clicked => {
+                        root.agx-purity-r = root.agx-atten-r;
+                        root.agx-purity-g = root.agx-atten-g;
+                        root.agx-purity-b = root.agx-atten-b;
+                        root.agx-rev-rot-r = root.agx-rot-r;
+                        root.agx-rev-rot-g = root.agx-rot-g;
+                        root.agx-rev-rot-b = root.agx-rot-b;
+                        root.view-changed();
+                    }
+                }
+            }
+            EditSlider {
+                label: @tr("Red purity boost");
+                minimum: 0;
+                maximum: 0.99;
+                default: 0.323174;
+                step: 0.001;
+                steps: { small: 0.005, big: 0.05, fine: 0.001 };
+                scale: 100;
+                enabled: parent.agx-after-live;
+                value <=> root.agx-purity-r;
+                text: round(root.agx-purity-r * 1000) / 10 + "%";
+                changed(v) => { root.view-changed(); }
+            }
+            EditSlider {
+                label: @tr("Red reverse rotation");
+                minimum: -30;
+                maximum: 30;
+                default: 0;
+                step: 0.1;
+                steps: { small: 0.5, big: 5, fine: 0.1 };
+                enabled: parent.agx-after-live;
+                value <=> root.agx-rev-rot-r;
+                text: (root.agx-rev-rot-r >= 0 ? "+" : "") + round(root.agx-rev-rot-r * 10) / 10 + "°";
+                changed(v) => { root.view-changed(); }
+            }
+            EditSlider {
+                label: @tr("Green purity boost");
+                minimum: 0;
+                maximum: 0.99;
+                default: 0.283256;
+                step: 0.001;
+                steps: { small: 0.005, big: 0.05, fine: 0.001 };
+                scale: 100;
+                enabled: parent.agx-after-live;
+                value <=> root.agx-purity-g;
+                text: round(root.agx-purity-g * 1000) / 10 + "%";
+                changed(v) => { root.view-changed(); }
+            }
+            EditSlider {
+                label: @tr("Green reverse rotation");
+                minimum: -30;
+                maximum: 30;
+                default: 0;
+                step: 0.1;
+                steps: { small: 0.5, big: 5, fine: 0.1 };
+                enabled: parent.agx-after-live;
+                value <=> root.agx-rev-rot-g;
+                text: (root.agx-rev-rot-g >= 0 ? "+" : "") + round(root.agx-rev-rot-g * 10) / 10 + "°";
+                changed(v) => { root.view-changed(); }
+            }
+            EditSlider {
+                label: @tr("Blue purity boost");
+                minimum: 0;
+                maximum: 0.99;
+                default: 0.037433;
+                step: 0.001;
+                steps: { small: 0.005, big: 0.05, fine: 0.001 };
+                scale: 100;
+                enabled: parent.agx-after-live;
+                value <=> root.agx-purity-b;
+                text: round(root.agx-purity-b * 1000) / 10 + "%";
+                changed(v) => { root.view-changed(); }
+            }
+            EditSlider {
+                label: @tr("Blue reverse rotation");
+                minimum: -30;
+                maximum: 30;
+                default: 0;
+                step: 0.1;
+                steps: { small: 0.5, big: 5, fine: 0.1 };
+                enabled: parent.agx-after-live;
+                value <=> root.agx-rev-rot-b;
+                text: (root.agx-rev-rot-b >= 0 ? "+" : "") + round(root.agx-rev-rot-b * 10) / 10 + "°";
+                changed(v) => { root.view-changed(); }
+            }
+
+            EditSlider {
+                label: @tr("Density");
+                minimum: 0;
+                maximum: 1.5;
+                default: 0;
+                step: 0.01;
+                steps: { small: 0.05, big: 0.25, fine: 0.01 };
+                enabled: parent.agx-live;
+                value <=> root.agx-density;
+                text: round(root.agx-density * 100) / 100;
+                changed(v) => { root.view-changed(); }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                PanelButton {
+                    text: @tr("Reset");
+                    enabled: !root.display-curve-inert;
+                    clicked => {
+                        root.agx-atten-r = 0.359969;
+                        root.agx-atten-g = 0.306262;
+                        root.agx-atten-b = 0.198349;
+                        root.agx-rot-r = 2.1398;
+                        root.agx-rot-g = -1.2283;
+                        root.agx-rot-b = -3.0517;
+                        root.agx-reverse-all = false;
+                        root.agx-purity-r = 0.323174;
+                        root.agx-purity-g = 0.283256;
+                        root.agx-purity-b = 0.037433;
+                        root.agx-rev-rot-r = 0;
+                        root.agx-rev-rot-g = 0;
+                        root.agx-rev-rot-b = 0;
+                        root.agx-density = 0;
+                        root.view-changed();
+                    }
+                }
+            }
         }
     }
 }

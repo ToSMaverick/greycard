@@ -222,7 +222,10 @@ impl Section {
             // Light would turn AgX off on every picture such a preset is
             // laid on.
             Section::Light => onto.light = from.light,
-            Section::DisplayCurve => onto.display_curve = from.display_curve,
+            Section::DisplayCurve => {
+                onto.display_curve = from.display_curve;
+                onto.agx_options = from.agx_options;
+            }
             // Whole: the stocks with the base recorded for them, so a
             // frame laid on prints as the one it came from.
             Section::Film => onto.film = from.film.clone(),
@@ -310,7 +313,9 @@ impl Section {
                 (a.baseline, b.baseline) = (None, None);
                 a == b
             }
-            Section::DisplayCurve => a.display_curve == b.display_curve,
+            Section::DisplayCurve => {
+                a.display_curve == b.display_curve && a.agx_options == b.agx_options
+            }
             Section::Film => a.film == b.film,
             Section::WhiteBalance => a.white_balance == b.white_balance,
             Section::Negative => a.negative == b.negative,

@@ -194,6 +194,11 @@ struct Params {
     edge_size: [f32; 4],
     edge_reach: [f32; 4],
     edge_within: [f32; 4],
+    /// Custom AgX primaries matrices (rows in `.xyz`) and density in
+    /// `agx_inset[0][3]`.
+    agx_inset: [[f32; 4]; 3],
+    agx_uninset: [[f32; 4]; 3],
+    agx_outset: [[f32; 4]; 3],
 }
 
 impl Params {
@@ -500,6 +505,7 @@ impl Renderer {
         let display = greycard_render::finish::White::of(v.source, &v.light).under(profile);
         let (pro_in, pro_out) = greycard_render::profile_tone::ProfileTone::matrices();
         let agx = greycard_render::agx::shader_params(display.agx);
+        let agx_custom = greycard_render::agx::AgxCustom::resolved(&v.agx_options);
         // The output's gamut op at the source's thresholds, as the export
         // takes it (`finish_pixel_output`), and the look table's cube.
         let wide = |m: [[f32; 3]; 3]| m.map(|r| [r[0], r[1], r[2], 0.0]);
@@ -746,6 +752,13 @@ impl Renderer {
             edge_size: past.size,
             edge_reach: past.reach,
             edge_within: past.within,
+            agx_inset: {
+                let mut rows = wide(agx_custom.inset);
+                rows[0][3] = agx_custom.density;
+                rows
+            },
+            agx_uninset: wide(agx_custom.inset_inverse),
+            agx_outset: wide(agx_custom.outset),
         };
         // The output sharpen on the developed picture drawn whole: not
         // on the camera's JPEG, nor a compare view's tile.
@@ -1644,6 +1657,7 @@ impl Renderer {
                         canvas,
                         source,
                         display_curve,
+                        agx_options,
                         source_turn
                     );
                     format!("{f:?}")
@@ -1925,6 +1939,9 @@ mod tests {
             ("g_from", offset_of!(Params, g_from), 3),
             ("g_lms", offset_of!(Params, g_lms), 3),
             ("g_cube", offset_of!(Params, g_cube), 3),
+            ("agx_inset", offset_of!(Params, agx_inset), 3),
+            ("agx_uninset", offset_of!(Params, agx_uninset), 3),
+            ("agx_outset", offset_of!(Params, agx_outset), 3),
         ] {
             for k in 0..count {
                 let member_name = format!("{name}{k}");

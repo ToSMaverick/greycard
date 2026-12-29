@@ -43,6 +43,9 @@ pub struct Baked {
     /// Global only, as the source is: the display curve per channel,
     /// or AgX. Read only when the source is a scene.
     pub display_curve: DisplayCurve,
+    /// Global only: custom AgX primaries matrices and density, `None`
+    /// when at Blender's Rec.2020 defaults.
+    pub agx_custom: Option<crate::agx::AgxCustom>,
     /// Global only: the camera profile's own tone curve, which takes
     /// the display curve's place on a scene when there is one
     /// ([`crate::profile_tone`]). Set by a caller that has the profile
@@ -505,15 +508,30 @@ impl Source {
     /// The display curve, per channel or AgX as `how` says,
     /// reaching white at `white`, the frame's; a clip at white for a
     /// picture. Per channel, the floor first ([`crate::gamut::floor`]).
+    #[cfg(test)]
     #[inline]
     pub(crate) fn curve_at(self, c: [f32; 3], how: DisplayCurve, white: &White) -> [f32; 3] {
+        self.curve_at_with(c, how, white, None)
+    }
+
+    #[inline]
+    pub(crate) fn curve_at_with(
+        self,
+        c: [f32; 3],
+        how: DisplayCurve,
+        white: &White,
+        custom: Option<&crate::agx::AgxCustom>,
+    ) -> [f32; 3] {
         match (self, how) {
             (Source::Display | Source::Film(_), _) => c.map(|x| x.clamp(0.0, 1.0)),
             (Source::Scene(_), DisplayCurve::Channels) => {
                 let c = crate::gamut::floor(c, white.white);
                 c.map(|x| tone_at(x, white.stops, white.white, white.gain))
             }
-            (Source::Scene(_), DisplayCurve::Agx) => white.agx.apply(c),
+            (Source::Scene(_), DisplayCurve::Agx) => match custom {
+                Some(opts) => white.agx.with_custom(opts).apply(c),
+                None => white.agx.apply(c),
+            },
         }
     }
 }
@@ -531,6 +549,7 @@ impl Baked {
             curves: look.curves.bake_with(&look.grading),
             source: Source::SCENE,
             display_curve: DisplayCurve::Channels,
+            agx_custom: None,
             profile_tone: None,
             white: None,
             detail: if look.detail.enabled {
@@ -577,6 +596,7 @@ impl Baked {
             mixer: edit.acting_mixer(),
             source: source.lifted(edit),
             display_curve: edit.display_curve,
+            agx_custom: crate::agx::AgxCustom::from_options(&edit.agx_options),
             output_sharpen: edit.output_sharpen,
             vignette_shown: edit.vignette.on_display(),
             grain: picture_grain(edit, source).acting(),
@@ -1585,7 +1605,12 @@ pub fn finish_pixel_display(
     let shaped = shape_pivoted(c, &t, g, span, pivot, kept, white.stops, true);
     c = match profile {
         Some(p) => p.apply(shaped),
-        None => global.source.curve_at(shaped, global.display_curve, &white),
+        None => global.source.curve_at_with(
+            shaped,
+            global.display_curve,
+            &white,
+            global.agx_custom.as_ref(),
+        ),
     };
     // A profile's curve can leave the working cube under zero; the lower
     // faces at held hue take the clamp's place there
@@ -1795,6 +1820,7 @@ pub fn pick(
     curves: &CurveLut,
     source: Source,
     display_curve: DisplayCurve,
+    agx_options: &greycard_edit::AgxOptions,
     profile: Option<&ProfileTone>,
     range: [f32; 2],
 ) -> Picked {
@@ -1826,9 +1852,10 @@ pub fn pick(
     );
     let pivot = source.whites_pivot(span, light.tone.contrast);
     let shaped = shape_pivoted(c, &light.tone, None, span, pivot, kept, white.stops, true);
+    let agx_custom = crate::agx::AgxCustom::from_options(agx_options);
     c = match profile {
         Some(p) => p.apply(shaped),
-        None => source.curve_at(shaped, display_curve, &white),
+        None => source.curve_at_with(shaped, display_curve, &white, agx_custom.as_ref()),
     };
     if profile.is_some() {
         c = crate::gamut::into_working(c);
@@ -3774,6 +3801,7 @@ mod tests {
             &identity(),
             Source::SCENE,
             DisplayCurve::Channels,
+            &greycard_edit::AgxOptions::default(),
             Some(&tone),
             FRAME_TYPICAL,
         );
@@ -4083,6 +4111,7 @@ mod tests {
             curves: *curves,
             source: Source::SCENE,
             display_curve: DisplayCurve::Channels,
+            agx_custom: None,
             profile_tone: None,
             white: None,
             detail: [0.0; 5],
@@ -4113,6 +4142,7 @@ mod tests {
             curves: identity(),
             source: Source::SCENE,
             display_curve: DisplayCurve::Channels,
+            agx_custom: None,
             profile_tone: None,
             white: None,
             detail: [0.0; 5],
@@ -4768,6 +4798,7 @@ mod tests {
                 &e.curves.bake_with(&e.grading),
                 Source::SCENE,
                 DisplayCurve::Channels,
+                &greycard_edit::AgxOptions::default(),
                 None,
                 FRAME_TYPICAL,
             )
@@ -4997,6 +5028,7 @@ mod tests {
                     &global.curves,
                     Source::SCENE,
                     curve,
+                    &greycard_edit::AgxOptions::default(),
                     None,
                     FRAME_TYPICAL,
                 );
@@ -5010,6 +5042,7 @@ mod tests {
                     &global.curves,
                     Source::raw(make, model),
                     curve,
+                    &greycard_edit::AgxOptions::default(),
                     None,
                     FRAME_TYPICAL,
                 );
@@ -5070,6 +5103,7 @@ mod tests {
                 &plain.curves,
                 Source::Display,
                 DisplayCurve::Channels,
+                &greycard_edit::AgxOptions::default(),
                 None,
                 FRAME_TYPICAL,
             );
@@ -5281,6 +5315,7 @@ mod tests {
                 curves: id,
                 source,
                 display_curve: curve,
+                agx_custom: None,
                 profile_tone: None,
                 white: None,
                 detail: [0.0; 5],
@@ -5959,6 +5994,7 @@ mod tests {
                 &global.curves,
                 source,
                 edit.display_curve,
+                &edit.agx_options,
                 None,
                 range,
             )
@@ -6226,6 +6262,7 @@ mod tests {
             curves: identity(),
             source: Source::SCENE,
             display_curve: DisplayCurve::Channels,
+            agx_custom: None,
             profile_tone: None,
             white: None,
             detail: [0.0; 5],
@@ -7145,6 +7182,7 @@ mod tests {
             &curves,
             Source::SCENE,
             DisplayCurve::Channels,
+            &greycard_edit::AgxOptions::default(),
             None,
             FRAME_TYPICAL,
         );
@@ -7175,6 +7213,7 @@ mod tests {
             &curves,
             Source::SCENE,
             DisplayCurve::Channels,
+            &greycard_edit::AgxOptions::default(),
             None,
             FRAME_TYPICAL,
         );
@@ -7194,6 +7233,7 @@ mod tests {
             &curves,
             Source::SCENE,
             DisplayCurve::Channels,
+            &greycard_edit::AgxOptions::default(),
             None,
             FRAME_TYPICAL,
         );
@@ -7211,6 +7251,7 @@ mod tests {
             &curves,
             Source::Display,
             DisplayCurve::Channels,
+            &greycard_edit::AgxOptions::default(),
             None,
             FRAME_TYPICAL,
         );
@@ -7234,6 +7275,7 @@ mod tests {
             &curves,
             Source::SCENE,
             DisplayCurve::Channels,
+            &greycard_edit::AgxOptions::default(),
             None,
             FRAME_TYPICAL,
         );
@@ -7261,6 +7303,7 @@ mod tests {
             &curves,
             Source::SCENE,
             DisplayCurve::Channels,
+            &greycard_edit::AgxOptions::default(),
             None,
             FRAME_TYPICAL,
         );
@@ -7280,6 +7323,7 @@ mod tests {
             &curves,
             Source::SCENE,
             DisplayCurve::Channels,
+            &greycard_edit::AgxOptions::default(),
             None,
             FRAME_TYPICAL,
         );
@@ -7311,6 +7355,7 @@ mod tests {
             &curves,
             Source::SCENE,
             DisplayCurve::Channels,
+            &greycard_edit::AgxOptions::default(),
             None,
             FRAME_TYPICAL,
         );
@@ -7325,6 +7370,7 @@ mod tests {
             &curves,
             Source::SCENE,
             DisplayCurve::Channels,
+            &greycard_edit::AgxOptions::default(),
             None,
             FRAME_TYPICAL,
         );
@@ -7628,6 +7674,7 @@ mod tests {
             curves: identity(),
             source: Source::SCENE,
             display_curve: DisplayCurve::Channels,
+            agx_custom: None,
             profile_tone: None,
             white: None,
             detail: [0.0; 5],
@@ -7676,6 +7723,7 @@ mod tests {
             curves: identity(),
             source: Source::SCENE,
             display_curve: DisplayCurve::Channels,
+            agx_custom: None,
             profile_tone: None,
             white: None,
             detail: [0.0; 5],
@@ -7766,6 +7814,7 @@ mod tests {
             curves: identity(),
             source: Source::SCENE,
             display_curve: DisplayCurve::Channels,
+            agx_custom: None,
             profile_tone: None,
             white: None,
             detail: [0.0; 5],
@@ -9446,6 +9495,7 @@ mod tests {
                     &global.curves,
                     Source::SCENE,
                     DisplayCurve::Channels,
+                    &greycard_edit::AgxOptions::default(),
                     None,
                     FRAME_TYPICAL,
                 );

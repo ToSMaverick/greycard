@@ -640,6 +640,7 @@ pub(crate) fn same_develop(a: &Edit, b: &Edit) -> bool {
         frame_pending: _,
         light: _,
         display_curve: _,
+        agx_options: _,
         white_balance,
         noise,
         detail,

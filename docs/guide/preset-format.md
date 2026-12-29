@@ -145,6 +145,7 @@ editor are usually fractions in the file: `0.5` is 50%.
 | `light.tone.highlights`, `midtones`, `shadows`, `whites` | `0` each | -2 to 2 |
 | `light.tone.blacks` | `0` | -0.3 to 0.3 |
 | `display_curve` | `channels` | `channels`, `agx` |
+| `agx_options` | Blender Rec.2020 defaults, `density: 0` | `attenuation` / `purity_boost` 0 to 0.99, `rotation` / `reverse_rotation` -30 to 30°, `reverse_all` bool, `density` 0 to 1.5 |
 | `white_balance` | `{"mode":"as_shot"}` | Custom temperature 2000 to 12000 K, tint -0.05 to 0.05 Duv; picture-offset limits depend on its white |
 | `color.saturation`, `vibrance` | `0` each | -1 to 1 |
 | `curves` point arrays | Diagonal `[[0,0],[1,1]]`; `red_green` and `blue_yellow` use `[[0,0.5],[1,0.5]]` | Each point's x and y: 0 to 1 |
@@ -219,6 +220,7 @@ with; this build renders it using its own current rendering.
 | `light.exposure` | Exposure in stops. |
 | `light.tone` | `contrast` is a slope, neutral at `1`; `highlights`, `midtones`, `shadows`, and `whites` are shifts in stops; `blacks` is the black-point adjustment. |
 | `display_curve` | `channels` or `agx`. |
+| `agx_options` | AgX Rec.2020 primaries (`attenuation`, `rotation`, `reverse_all`, `purity_boost`, `reverse_rotation`) and `density`. Carried with `display-curve`. |
 | `color` | `enabled`, `saturation`, `vibrance`; the latter two scale Oklab chroma, from `-1` to `1`, neutral at `0`. |
 | `curves` | `enabled`, `parametric`, and point arrays `rgb`, `red`, `green`, `blue`, `red_green`, `blue_yellow`. Each point is `[x, y]` on axes from `0` to `1`. RGB and channel curves are neutral along the diagonal; the two color curves are neutral at `y = 0.5`. |
 | `curves.parametric` | `highlights`, `lights`, `darks`, `shadows` from `-1` to `1`, and three ordered `splits` along the encoded axis. |
@@ -565,7 +567,7 @@ the mask, or the picture.
 | `curves` | `blue`, `blue_yellow`, `enabled`, `green`, `parametric`, `red`, `red_green`, `rgb` |
 | `curves.parametric` | `darks`, `highlights`, `lights`, `shadows`, `splits` |
 | `detail` | `clarity`, `dehaze`, `enabled`, `output_sharpen`, `output_sharpen_radius`, `output_sharpen_threshold`, `sharpen`, `structure`, `texture` |
-| `edit` | `adjustments`, `bw`, `camera`, `color`, `curves`, `demosaic`, `detail`, `display_curve`, `effects`, `film`, `grading`, `grain`, `highlight_fill`, `hot_pixels`, `lens`, `lens_blur`, `light`, `look`, `mixer`, `negative`, `noise`, `output_sharpen`, `process`, `sharpen`, `tint`, `version`, `vignette`, `white_balance` |
+| `edit` | `adjustments`, `agx_options`, `bw`, `camera`, `color`, `curves`, `demosaic`, `detail`, `display_curve`, `effects`, `film`, `grading`, `grain`, `highlight_fill`, `hot_pixels`, `lens`, `lens_blur`, `light`, `look`, `mixer`, `negative`, `noise`, `output_sharpen`, `process`, `sharpen`, `tint`, `version`, `vignette`, `white_balance` |
 | `effects` | `bloom`, `diffusion`, `halation` |
 | `effects.bloom` | `amount`, `enabled`, `radius`, `threshold` |
 | `effects.diffusion` | `amount`, `enabled`, `radius` |

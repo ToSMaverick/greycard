@@ -1732,6 +1732,31 @@ pub(crate) fn read_edit(app: &App, base: &Edit, target: Option<usize>) -> Edit {
     // Global, as the black and white is: the curve under every look.
     edit.display_curve = greycard_edit::DisplayCurve::from_name(app.get_display_curve().as_str())
         .unwrap_or_default();
+    edit.agx_options = greycard_edit::AgxOptions {
+        attenuation: [
+            app.get_agx_atten_r(),
+            app.get_agx_atten_g(),
+            app.get_agx_atten_b(),
+        ],
+        rotation: [
+            app.get_agx_rot_r(),
+            app.get_agx_rot_g(),
+            app.get_agx_rot_b(),
+        ],
+        reverse_all: app.get_agx_reverse_all(),
+        purity_boost: [
+            app.get_agx_purity_r(),
+            app.get_agx_purity_g(),
+            app.get_agx_purity_b(),
+        ],
+        reverse_rotation: [
+            app.get_agx_rev_rot_r(),
+            app.get_agx_rev_rot_g(),
+            app.get_agx_rev_rot_b(),
+        ],
+        density: app.get_agx_density(),
+    }
+    .clamped();
     let was_embedded = edit.camera.profile.is_embedded();
     edit.camera
         .choose(greycard_edit::camera::ProfileChoice::from_name(
@@ -2113,6 +2138,20 @@ pub(crate) fn show_edit(st: &State, edit: &Edit, app: &App, target: Option<usize
     app.set_hot_pixels(edit.hot_pixels.name().into());
     app.set_highlight_fill(edit.highlight_fill.is_some());
     app.set_display_curve(edit.display_curve.name().into());
+    app.set_agx_atten_r(edit.agx_options.attenuation[0]);
+    app.set_agx_atten_g(edit.agx_options.attenuation[1]);
+    app.set_agx_atten_b(edit.agx_options.attenuation[2]);
+    app.set_agx_rot_r(edit.agx_options.rotation[0]);
+    app.set_agx_rot_g(edit.agx_options.rotation[1]);
+    app.set_agx_rot_b(edit.agx_options.rotation[2]);
+    app.set_agx_reverse_all(edit.agx_options.reverse_all);
+    app.set_agx_purity_r(edit.agx_options.purity_boost[0]);
+    app.set_agx_purity_g(edit.agx_options.purity_boost[1]);
+    app.set_agx_purity_b(edit.agx_options.purity_boost[2]);
+    app.set_agx_rev_rot_r(edit.agx_options.reverse_rotation[0]);
+    app.set_agx_rev_rot_g(edit.agx_options.reverse_rotation[1]);
+    app.set_agx_rev_rot_b(edit.agx_options.reverse_rotation[2]);
+    app.set_agx_density(edit.agx_options.density);
     // The list and its warning follow the choice, so an undo or a
     // preset that brings another camera's profile says so at once.
     show_profiles(st, &edit.camera, app);

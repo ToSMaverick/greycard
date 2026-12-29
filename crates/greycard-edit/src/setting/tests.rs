@@ -431,3 +431,56 @@ fn a_masks_shapes_kept_out_of_its_json_are_found_as_in_it() {
     b.adjustments[0].mask.components[0].invert = true;
     assert_eq!(paths(&a, &b), ["adjustments/#7/mask/components"]);
 }
+
+#[test]
+fn agx_options_track_each_channel_and_round_trip_through_default_reset() {
+    let custom = Edit {
+        display_curve: crate::DisplayCurve::Agx,
+        agx_options: crate::AgxOptions {
+            attenuation: [0.12, 0.35, 0.05],
+            rotation: [7.0, -3.0, -8.0],
+            reverse_all: false,
+            purity_boost: [0.29, 0.26, 0.04],
+            reverse_rotation: [2.0, -1.2, -3.6],
+            density: 0.4,
+        },
+        ..Edit::default()
+    };
+
+    // Individual RGB channels produce distinct setting paths and restore independently.
+    let mut moved_rg = custom.clone();
+    moved_rg.agx_options.attenuation[0] = 0.20;
+    moved_rg.agx_options.attenuation[1] = 0.45;
+    let both = moved(&custom, &moved_rg);
+    assert_eq!(
+        both.iter().map(Setting::path).collect::<Vec<_>>(),
+        ["agx_options/attenuation/g", "agx_options/attenuation/r"]
+    );
+    let only_r_back = put_back(&moved_rg, &both[1..2], &custom).expect("restore red only");
+    assert_eq!(only_r_back.agx_options.attenuation[0], 0.12);
+    assert_eq!(only_r_back.agx_options.attenuation[1], 0.45);
+
+    // Compressing a history from custom -> density edits -> Reset (omitted from JSON)
+    // must still traverse agx_options/density and rebuild every intermediate state.
+    let mut d1 = custom.clone();
+    d1.agx_options.density = 0.7;
+    let mut d2 = custom.clone();
+    d2.agx_options.density = 1.0;
+    let reset = Edit {
+        display_curve: crate::DisplayCurve::Agx,
+        ..Edit::default()
+    };
+    let s = moved(&d2, &reset);
+    let restored = put_back(&reset, &s, &d2).expect("put back onto default agx_options");
+    assert_eq!(restored.agx_options, d2.agx_options);
+    let density_setting = moved(&custom, &d1);
+    assert_eq!(
+        density_setting
+            .iter()
+            .map(Setting::path)
+            .collect::<Vec<_>>(),
+        ["agx_options/density"]
+    );
+    let onto_reset = put_back(&reset, &density_setting, &d1).expect("density onto reset");
+    assert_eq!(onto_reset.agx_options.density, 0.7);
+}

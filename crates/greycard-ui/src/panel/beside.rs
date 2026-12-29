@@ -739,6 +739,7 @@ fn original_view(
         tint: look.tint,
         curves: look.curves,
         display_curve: look.display_curve,
+        agx_options: look.agx_options,
         vignette: look.vignette,
         grain: look.grain,
         output_sharpen: look.output_sharpen,

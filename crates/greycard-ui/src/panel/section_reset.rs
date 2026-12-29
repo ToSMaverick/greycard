@@ -114,6 +114,7 @@ pub(crate) fn reset_section(
         "light" => {
             edit.light = original.light;
             edit.display_curve = original.display_curve;
+            edit.agx_options = original.agx_options;
         }
         "film" => edit.film = original.film.clone(),
         "color" => edit.color = original.color,
@@ -208,7 +209,11 @@ pub(crate) fn section_at_reset(
         "look" => edit.look_lut == original.look_lut,
         "white-balance" => edit.white_balance == original.white_balance,
         "camera" => edit.camera == original.camera,
-        "light" => edit.light == original.light && edit.display_curve == original.display_curve,
+        "light" => {
+            edit.light == original.light
+                && edit.display_curve == original.display_curve
+                && edit.agx_options == original.agx_options
+        }
         "film" => crate::panel::film::stands_as(&edit.film, &original.film),
         "color" => edit.color == original.color,
         "curves" => edit.curves == original.curves,
@@ -319,6 +324,7 @@ fn reset_base(st: &State, c: usize, edit: &Edit) -> Option<Edit> {
     let mut base = original_of(st, c)?;
     if crate::panel::color::open_is_picture(st) {
         base.display_curve = edit.display_curve;
+        base.agx_options = edit.agx_options;
     }
     Some(base)
 }

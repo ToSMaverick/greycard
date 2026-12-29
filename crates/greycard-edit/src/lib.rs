@@ -103,8 +103,8 @@ pub use loader::{ForFrame, Loader, NoStores};
 pub use migration::migrate;
 pub use noreplace::rename_noreplace;
 pub use sections::{
-    Demosaic, Detail, DisplayCurve, HotPixels, LEARNED_CHROMA, Learned, Light, Noise, STRUCTURE,
-    Sharpen, Tone, WhiteBalance,
+    AgxOptions, Demosaic, Detail, DisplayCurve, HotPixels, LEARNED_CHROMA, Learned, Light, Noise,
+    STRUCTURE, Sharpen, Tone, WhiteBalance,
 };
 pub use sidecar::{
     Asides, Bytes, Checked, CopyIs, FileStat, Floors, Listing, NotSaved, OnDisk, Placement,

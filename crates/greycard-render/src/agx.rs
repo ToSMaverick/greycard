@@ -109,8 +109,14 @@
 use std::sync::LazyLock;
 
 use greycard_core::color::apply3;
+use greycard_edit::AgxOptions;
 
 type Matrix3 = [[f32; 3]; 3];
+type Matrix3f64 = [[f64; 3]; 3];
+
+/// ITU-R BT.2020-2 primaries and D65 white point, CIE xy.
+const REC2020_PRIMARIES: [(f64, f64); 3] = [(0.708, 0.292), (0.170, 0.797), (0.131, 0.046)];
+const D65_WHITE: (f64, f64) = (0.3127, 0.3290);
 
 /// Mid grey in the scene, where the log encodings are anchored.
 const MID_GREY: f64 = 0.18;
@@ -422,6 +428,211 @@ pub struct Agx {
     /// construction against `finish::tone`; the doc on
     /// `blender_punchy` has the figure.
     pub gain: f32,
+    /// Saturation density strength applied before the inset (`0.0` = off).
+    pub density: f32,
+}
+
+/// Custom matrices and density precomputed from [`AgxOptions`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AgxCustom {
+    pub inset: Matrix3,
+    pub inset_inverse: Matrix3,
+    pub outset: Matrix3,
+    pub density: f32,
+}
+
+impl AgxCustom {
+    /// Precompute matrices and density from `options`, returning `None`
+    /// when `options` matches the built-in Blender defaults.
+    pub fn from_options(options: &AgxOptions) -> Option<Self> {
+        let opts = options.clamped();
+        if opts.is_default() {
+            return None;
+        }
+        let (inset, inset_inverse, outset) = if opts.has_default_primaries() {
+            (
+                BLENDER_INSET,
+                greycard_core::color::invert3(BLENDER_INSET).expect("the inset inverts"),
+                BLENDER_OUTSET,
+            )
+        } else {
+            let inset =
+                build_inset_matrix(opts.attenuation, opts.rotation).unwrap_or(BLENDER_INSET);
+            let inset_inverse = greycard_core::color::invert3(inset).unwrap_or_else(|| {
+                greycard_core::color::invert3(BLENDER_INSET).expect("the inset inverts")
+            });
+            let outset = if opts.reverse_all {
+                inset_inverse
+            } else {
+                build_outset_matrix(opts.purity_boost, opts.reverse_rotation)
+                    .unwrap_or(BLENDER_OUTSET)
+            };
+            (inset, inset_inverse, outset)
+        };
+        Some(Self {
+            inset,
+            inset_inverse,
+            outset,
+            density: opts.density,
+        })
+    }
+
+    /// Matrices and density for the GPU shader: uses `BLENDER_*` and
+    /// zero density when `options` is default.
+    pub fn resolved(options: &AgxOptions) -> Self {
+        Self::from_options(options).unwrap_or_else(|| Self {
+            inset: BLENDER_INSET,
+            inset_inverse: greycard_core::color::invert3(BLENDER_INSET).expect("the inset inverts"),
+            outset: BLENDER_OUTSET,
+            density: 0.0,
+        })
+    }
+}
+
+fn invert3_f64(m: Matrix3f64) -> Option<Matrix3f64> {
+    let [a, b, c] = m[0];
+    let [d, e, f] = m[1];
+    let [g, h, i] = m[2];
+    let det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let inv = 1.0 / det;
+    Some([
+        [
+            (e * i - f * h) * inv,
+            (c * h - b * i) * inv,
+            (b * f - c * e) * inv,
+        ],
+        [
+            (f * g - d * i) * inv,
+            (a * i - c * g) * inv,
+            (c * d - a * f) * inv,
+        ],
+        [
+            (d * h - e * g) * inv,
+            (b * g - a * h) * inv,
+            (a * e - b * d) * inv,
+        ],
+    ])
+}
+
+fn mul3_f64(a: Matrix3f64, b: Matrix3f64) -> Matrix3f64 {
+    let mut out = [[0.0; 3]; 3];
+    for r in 0..3 {
+        for c in 0..3 {
+            out[r][c] = a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c];
+        }
+    }
+    out
+}
+
+fn rgb_to_xyz_f64(primaries: [(f64, f64); 3], white: (f64, f64)) -> Option<Matrix3f64> {
+    let xy_to_xyz = |(x, y): (f64, f64)| -> Option<[f64; 3]> {
+        if y.abs() < 1e-12 {
+            return None;
+        }
+        Some([x / y, 1.0, (1.0 - x - y) / y])
+    };
+    let p0 = xy_to_xyz(primaries[0])?;
+    let p1 = xy_to_xyz(primaries[1])?;
+    let p2 = xy_to_xyz(primaries[2])?;
+    let m = [
+        [p0[0], p1[0], p2[0]],
+        [p0[1], p1[1], p2[1]],
+        [p0[2], p1[2], p2[2]],
+    ];
+    let w = xy_to_xyz(white)?;
+    let mi = invert3_f64(m)?;
+    let s = [0, 1, 2].map(|r| mi[r][0] * w[0] + mi[r][1] * w[1] + mi[r][2] * w[2]);
+    // Keep D65 strictly inside the adjusted primary triangle. Every
+    // zero-rotation combination in 0..=0.99 has min s[i] >= 1.022e-3,
+    // so 1e-3 accepts all unrotated inputs while bounding f32 inversion
+    // error when computing outset.
+    if s.iter().any(|&v| !v.is_finite() || v <= 1e-3) {
+        return None;
+    }
+    Some([
+        [m[0][0] * s[0], m[0][1] * s[1], m[0][2] * s[2]],
+        [m[1][0] * s[0], m[1][1] * s[1], m[1][2] * s[2]],
+        [m[2][0] * s[0], m[2][1] * s[1], m[2][2] * s[2]],
+    ])
+}
+
+fn adjusted_primaries(amount: [f32; 3], rotation_deg: [f32; 3]) -> [(f64, f64); 3] {
+    let (wx, wy) = D65_WHITE;
+    [0, 1, 2].map(|i| {
+        let (px, py) = REC2020_PRIMARIES[i];
+        let dx = px - wx;
+        let dy = py - wy;
+        let theta = f64::from(rotation_deg[i]).to_radians();
+        let (sin, cos) = theta.sin_cos();
+        let scale = 1.0 - f64::from(amount[i]).clamp(0.0, f64::from(AgxOptions::MAX_AMOUNT));
+        (
+            wx + (dx * cos - dy * sin) * scale,
+            wy + (dx * sin + dy * cos) * scale,
+        )
+    })
+}
+
+fn to_f32(m: Matrix3f64) -> Matrix3 {
+    [0, 1, 2].map(|r| [0, 1, 2].map(|c| m[r][c] as f32))
+}
+
+fn build_primaries_matrix(amount: [f32; 3], rotation_deg: [f32; 3]) -> Option<Matrix3f64> {
+    let base = rgb_to_xyz_f64(REC2020_PRIMARIES, D65_WHITE)?;
+    let base_inv = invert3_f64(base)?;
+    if let Some(adj) = rgb_to_xyz_f64(adjusted_primaries(amount, rotation_deg), D65_WHITE) {
+        return Some(mul3_f64(base_inv, adj));
+    }
+    // Scale all three rotations down smoothly until D65 lies strictly
+    // inside the triangle (guaranteed at scale = 0 for amount <= 0.99).
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for _ in 0..24 {
+        let mid = 0.5 * (lo + hi);
+        let scaled = rotation_deg.map(|d| d * mid);
+        if rgb_to_xyz_f64(adjusted_primaries(amount, scaled), D65_WHITE).is_some() {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let scaled = rotation_deg.map(|d| d * lo);
+    let adj = rgb_to_xyz_f64(adjusted_primaries(amount, scaled), D65_WHITE)?;
+    Some(mul3_f64(base_inv, adj))
+}
+
+/// Build the Rec.2020 AgX inset matrix from per-primary attenuation
+/// (0..=0.99) and rotation in degrees.
+pub fn build_inset_matrix(attenuation: [f32; 3], rotation_deg: [f32; 3]) -> Option<Matrix3> {
+    Some(to_f32(build_primaries_matrix(attenuation, rotation_deg)?))
+}
+
+/// Build the Rec.2020 AgX outset matrix from per-primary purity boost
+/// (0..=0.99) and reverse rotation in degrees.
+pub fn build_outset_matrix(
+    purity_boost: [f32; 3],
+    reverse_rotation_deg: [f32; 3],
+) -> Option<Matrix3> {
+    Some(to_f32(invert3_f64(build_primaries_matrix(
+        purity_boost,
+        reverse_rotation_deg,
+    )?)?))
+}
+
+/// Saturation density applied in linear Rec.2020 after the lower guard
+/// rail and before the inset matrix: neutrals stay untouched while
+/// saturated colors darken smoothly as `density` rises.
+#[inline]
+pub fn apply_density(c: [f32; 3], density: f32) -> [f32; 3] {
+    if density <= 0.0 {
+        return c;
+    }
+    let hi = c[0].max(c[1]).max(c[2]);
+    let lo = c[0].min(c[1]).min(c[2]);
+    let s = if hi > 0.0 { (hi - lo) / hi } else { 0.0 };
+    let factor = (1.0 / (1.0 + 0.5 * s * s)).powf(density);
+    c.map(|v| v * factor)
 }
 
 /// Blender's inset matrix, rows, from its config.
@@ -539,6 +750,7 @@ impl Agx {
                 look_master: Shadows::new(0.1, 0.4, 0.35),
                 look_power: 1.0912,
                 gain: 1.0,
+                density: 0.0,
             };
             if !gained {
                 return agx;
@@ -567,6 +779,17 @@ impl Agx {
         self.log_range - 10.0
     }
 
+    /// This transform with custom primaries matrices and density applied.
+    pub fn with_custom(&self, custom: &AgxCustom) -> Self {
+        Self {
+            inset: custom.inset,
+            inset_inverse: custom.inset_inverse,
+            outset: custom.outset,
+            density: custom.density,
+            ..*self
+        }
+    }
+
     /// The look, Blender's "AgX - Punchy", in the inset space's 25-stop
     /// log: the shadows grade per channel, then as the master, then the
     /// power, which is OCIO's CDL and clamps the log at zero before it
@@ -578,7 +801,7 @@ impl Agx {
     /// does only where that would change it.
     #[inline]
     fn look_inset(&self, c: [f32; 3]) -> ([f32; 3], [f32; 3]) {
-        let c = compensate_low_side(c, LUMA_2020);
+        let c = apply_density(compensate_low_side(c, LUMA_2020), self.density);
         let log2 = apply3(&self.inset, c).map(|v| {
             let x = (v.max(1e-30).log2() - self.look_log_min) / self.look_log_range;
             let x = self.look_master.at(self.look_shadows.at(x));
@@ -1148,5 +1371,142 @@ mod tests {
         }
         let channels = start.elapsed().as_nanos() as f64 / n as f64;
         eprintln!("AgX Punchy {agx:.1} ns a pixel; per channel {channels:.1} ({acc})");
+    }
+
+    #[test]
+    fn built_matrices_reproduce_blender_constants() {
+        let inset = build_inset_matrix(
+            AgxOptions::DEFAULT_ATTENUATION,
+            AgxOptions::DEFAULT_ROTATION,
+        )
+        .expect("default inset builds");
+        let outset = build_outset_matrix(
+            AgxOptions::DEFAULT_PURITY_BOOST,
+            AgxOptions::DEFAULT_REVERSE_ROTATION,
+        )
+        .expect("default outset builds");
+        let mut worst_in = 0.0f32;
+        let mut worst_out = 0.0f32;
+        for r in 0..3 {
+            for c in 0..3 {
+                worst_in = worst_in.max((inset[r][c] - BLENDER_INSET[r][c]).abs());
+                worst_out = worst_out.max((outset[r][c] - BLENDER_OUTSET[r][c]).abs());
+            }
+        }
+        assert!(worst_in < 1e-6, "inset diff {worst_in}");
+        assert!(worst_out < 5e-5, "outset diff {worst_out}");
+    }
+
+    #[test]
+    fn custom_primaries_preserve_neutrals_and_support_reverse_all() {
+        assert!(AgxCustom::from_options(&AgxOptions::default()).is_none());
+
+        let opts = AgxOptions {
+            attenuation: [0.12, 0.35, 0.0],
+            rotation: [7.0, -3.0, -8.0],
+            reverse_all: true,
+            purity_boost: [0.5, 0.5, 0.5],
+            reverse_rotation: [10.0, 10.0, 10.0],
+            density: 0.0,
+        };
+        let custom = AgxCustom::from_options(&opts).expect("custom");
+        assert_eq!(custom.outset, custom.inset_inverse);
+
+        for row in custom.inset {
+            let sum = row[0] + row[1] + row[2];
+            assert!((sum - 1.0).abs() < 1e-5, "inset row sum {sum}");
+        }
+        for row in custom.outset {
+            let sum = row[0] + row[1] + row[2];
+            assert!((sum - 1.0).abs() < 1e-5, "outset row sum {sum}");
+        }
+
+        let base = Agx::blender_punchy();
+        let modified = base.with_custom(&custom);
+        let grey = [MID; 3];
+        let a = base.apply(grey);
+        let b = modified.apply(grey);
+        for k in 0..3 {
+            assert!((a[k] - b[k]).abs() < 1e-5, "grey shifted: {a:?} vs {b:?}");
+        }
+    }
+
+    #[test]
+    fn density_darkens_saturated_colors_without_moving_neutrals() {
+        let grey = [0.18, 0.18, 0.18];
+        assert_eq!(apply_density(grey, 0.0), grey);
+        assert_eq!(apply_density(grey, 1.5), grey);
+
+        let sat = [0.8, 0.1, 0.05];
+        assert_eq!(apply_density(sat, 0.0), sat);
+        let d1 = apply_density(sat, 0.5);
+        let d2 = apply_density(sat, 1.0);
+        assert!(d1[0] < sat[0] && d2[0] < d1[0]);
+        assert!((d1[1] / d1[0] - sat[1] / sat[0]).abs() < 1e-6);
+    }
+
+    #[test]
+    fn extreme_rotations_keep_d65_inside_primary_triangle() {
+        let atten = AgxOptions::DEFAULT_ATTENUATION;
+        let rot = [AgxOptions::DEFAULT_ROTATION[0], -30.0, 30.0];
+        let inset = build_inset_matrix(atten, rot).expect("constrained inset");
+        let outset = build_outset_matrix(atten, rot).expect("constrained outset");
+        // Pure red must not collapse to a fully negative column.
+        assert!(inset[0][0] > 0.0, "inset red col flipped: {inset:?}");
+        assert!(
+            greycard_core::color::invert3(inset).is_some(),
+            "inset must invert"
+        );
+        assert!(
+            greycard_core::color::invert3(outset).is_some(),
+            "outset must invert"
+        );
+        for row in inset.into_iter().chain(outset) {
+            let sum = row[0] + row[1] + row[2];
+            assert!((sum - 1.0).abs() < 1e-4, "row sum {sum}");
+        }
+
+        // High zero-rotation purity boosts must stay smooth across 95.6% -> 95.7%
+        // without falling back to BLENDER_OUTSET, and remain valid at [0.99, 0.99, 0.0].
+        let p956 = build_outset_matrix(
+            [
+                0.956,
+                AgxOptions::DEFAULT_PURITY_BOOST[1],
+                AgxOptions::DEFAULT_PURITY_BOOST[2],
+            ],
+            [0.0; 3],
+        )
+        .expect("95.6% outset");
+        let p9565 = build_outset_matrix(
+            [
+                0.9565,
+                AgxOptions::DEFAULT_PURITY_BOOST[1],
+                AgxOptions::DEFAULT_PURITY_BOOST[2],
+            ],
+            [0.0; 3],
+        )
+        .expect("95.65% outset");
+        let p957 = build_outset_matrix(
+            [
+                0.957,
+                AgxOptions::DEFAULT_PURITY_BOOST[1],
+                AgxOptions::DEFAULT_PURITY_BOOST[2],
+            ],
+            [0.0; 3],
+        )
+        .expect("95.7% outset");
+        assert_ne!(p957, BLENDER_OUTSET);
+        assert!(
+            p956[2][2] < p9565[2][2] && p9565[2][2] < p957[2][2],
+            "outset must rise monotonically across 95.6%->95.7%: {}, {}, {}",
+            p956[2][2],
+            p9565[2][2],
+            p957[2][2]
+        );
+        let corner = build_outset_matrix([0.99, 0.99, 0.0], [0.0; 3]).expect("corner outset");
+        for row in corner {
+            let sum = row[0] + row[1] + row[2];
+            assert!((sum - 1.0).abs() < 1e-4, "corner row sum {sum}");
+        }
     }
 }

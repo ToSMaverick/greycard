@@ -2193,6 +2193,7 @@ fn pick_through(
         &edit.curves.bake_with(&edit.grading),
         drawn_kind(st).lifted(edit),
         edit.display_curve,
+        &edit.agx_options,
         crate::panel::startup::profile_tone(st, edit).as_ref(),
         st.develop.drawn_guide.frame_range(),
     )

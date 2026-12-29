@@ -1753,6 +1753,86 @@ fn the_agx_curve_on_the_gpu_is_the_cpus() {
     a_display_curve_on_the_gpu_is_the_cpus(greycard_edit::DisplayCurve::Agx, "the AgX curve");
 }
 
+#[test]
+fn the_agx_custom_options_on_the_gpu_are_the_cpus() {
+    let Some((device, queue)) = device("custom AgX options") else {
+        return;
+    };
+    let image = parity_frame();
+    let (w, h) = (image.width, image.height);
+    let mut renderer = Renderer::new(&device, &queue);
+    renderer.upload(&Halves::from_image(&image, None));
+    let seen = WorkingImage {
+        width: w,
+        height: h,
+        data: image
+            .data
+            .iter()
+            .map(|v| half::f16::from_f32(*v).to_f32())
+            .collect(),
+    };
+    let to_out = greycard_render::export::Space::Srgb.matrix();
+    renderer.set_output(to_out);
+    for (name, opts) in [
+        (
+            "primaries + density",
+            greycard_edit::AgxOptions {
+                attenuation: [0.12, 0.35, 0.05],
+                rotation: [7.0, -3.0, -8.0],
+                reverse_all: false,
+                purity_boost: [0.29, 0.26, 0.04],
+                reverse_rotation: [2.0, -1.2, -3.6],
+                density: 0.65,
+            },
+        ),
+        (
+            "reverse_all + density",
+            greycard_edit::AgxOptions {
+                attenuation: [0.22, 0.40, 0.10],
+                rotation: [12.0, -6.0, -4.0],
+                reverse_all: true,
+                purity_boost: [0.0, 0.0, 0.0],
+                reverse_rotation: [0.0, 0.0, 0.0],
+                density: 1.1,
+            },
+        ),
+    ] {
+        let edit = greycard_edit::Edit {
+            display_curve: greycard_edit::DisplayCurve::Agx,
+            agx_options: opts,
+            ..Default::default()
+        };
+        let view = View {
+            center: (w as f32 / 2.0, h as f32 / 2.0),
+            plane: (w as f32, h as f32),
+            frame_size: (w as f32, h as f32),
+            ..View::with_look(&edit)
+        };
+        let target = renderer.render(w as u32, h as u32, &view).0;
+        let shown = renderer.read_back(&target).expect("read back");
+        let gpu: Vec<u8> = shown.pixels().flat_map(|p| [p[0], p[1], p[2]]).collect();
+        let cpu = greycard_render::finish::finish_with(
+            &seen,
+            None,
+            &Baked::global(&edit, Source::SCENE),
+            &[],
+            |x, y| ((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / w as f32),
+            |_, _| (0.0, None),
+            None,
+            None,
+            None,
+            &to_out,
+            |v: f32| v,
+        );
+        let worst = cpu
+            .iter()
+            .zip(gpu.iter())
+            .map(|(c, g)| (c * 255.0 - f32::from(*g)).abs())
+            .fold(0.0f32, f32::max);
+        assert!(worst <= 1.5, "{name}: worst level diff {worst}");
+    }
+}
+
 /// The gate between a fitted look table and a picture's display
 /// curve, on both sides: a table fitted under AgX applies to a
 /// picture on AgX and is no look at all on one on per channel, the
@@ -6099,6 +6179,7 @@ fn a_display_curves_gap_before_the_point_curves() {
                             &global.curves,
                             Source::SCENE,
                             curve,
+                            &edit.agx_options,
                             None,
                             greycard_render::finish::FRAME_TYPICAL,
                         )
@@ -8989,6 +9070,7 @@ fn case_fields(case: &Case, seen: &mut Moved) {
         frame_pending: _,
         light,
         display_curve,
+        agx_options: _,
         // The develop's, before the finish; the viewport's preview of
         // it (`View::white`) is not covered.
         white_balance: _,

@@ -133,6 +133,13 @@ fn changes(b: &Edit, a: &Edit) -> Vec<String> {
     if b.display_curve != a.display_curve {
         out.push(format!("Display curve: {}", a.display_curve.name()));
     }
+    if b.agx_options != a.agx_options {
+        if a.agx_options.is_default() {
+            out.push("Reset AgX options".to_string());
+        } else {
+            out.push("AgX options".to_string());
+        }
+    }
     if b.bw != a.bw {
         out.push(black_and_white(b, a));
     }

@@ -233,6 +233,8 @@ pub struct View {
     pub source: Source,
     /// The display curve per channel or AgX, for a scene.
     pub display_curve: greycard_edit::DisplayCurve,
+    /// Custom AgX primaries and density options, for a scene under AgX.
+    pub agx_options: greycard_edit::AgxOptions,
     /// The camera profile's own tone curve in the display curve's
     /// place, for a scene (`greycard_render::profile_tone`).
     pub profile_tone: Option<greycard_render::profile_tone::ProfileTone>,
@@ -319,6 +321,7 @@ impl View {
             canvas: [0.0; 3],
             source: Source::SCENE,
             display_curve: greycard_edit::DisplayCurve::Channels,
+            agx_options: greycard_edit::AgxOptions::default(),
             profile_tone: None,
             source_turn: 0,
         }
@@ -338,6 +341,7 @@ impl View {
             tint: edit.tint,
             curves: edit.curves.bake_with(&edit.grading),
             display_curve: edit.display_curve,
+            agx_options: edit.agx_options,
             vignette: edit.vignette,
             grain: edit.grain,
             film_grain: edit.film.grain_held() > 0.0,
