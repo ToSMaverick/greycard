@@ -591,6 +591,38 @@ fn a_files_look_table_goes_on_with_its_own_render() {
     assert_eq!(mean_of(&with, &old), mean_of(&without, &old));
 }
 
+/// A DNG with a hue map and a look table and no gain table map (an
+/// Adobe-converted DNG): a new edit offers no own render, and the
+/// engine develops it with its hue map on and its look table off.
+#[test]
+fn a_converted_dngs_hue_map_runs_without_offering_an_own_render() {
+    use greycard_core::testing::own_render::{Linear, linear_dng, linear_dng_with, table_tags};
+    let l = Linear {
+        level: 10_000,
+        gain: None,
+        curve: false,
+        baseline: None,
+    };
+    let mut map = greycard_core::dcp::HueSatMap::identity(4, 2, 1);
+    for e in &mut map.data {
+        e[2] = 0.5;
+    }
+    let mut look = greycard_core::dcp::HueSatMap::identity(4, 2, 2);
+    for e in &mut look.data {
+        e[2] = 0.5;
+    }
+    let both = linear_dng_with(l, table_tags(&[(21, map.clone())], Some(&look)));
+    let map_only = linear_dng_with(l, table_tags(&[(21, map)], None));
+    let look_only = linear_dng_with(l, table_tags(&[], Some(&look)));
+    let bare = linear_dng(l);
+
+    let edit = new_edit(&both);
+    assert_eq!(edit.own_render, None);
+    assert_eq!(mean_of(&both, &edit), mean_of(&map_only, &edit));
+    assert!(mean_of(&both, &edit) < mean_of(&bare, &edit) * 0.8);
+    assert_eq!(mean_of(&look_only, &edit), mean_of(&bare, &edit));
+}
+
 /// A DNG carrying its maker's `BaselineExposure` of `t` and nothing
 /// else of its own render: a new edit opens it at the neutral plus `t`,
 /// the picture an edit pinned to that baseline makes, to the bit; an

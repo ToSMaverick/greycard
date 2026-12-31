@@ -257,18 +257,19 @@ pub const VERSION: u32 = 10;
 /// as its black and white mode does, takes its as-shot white from red
 /// alone, where it was green, 2026-12-29; and the profiled denoise runs
 /// on a picture file, where it ran on raws alone, 2026-12-29; and a
-/// DNG's own hue map and look table go on with its own render,
-/// 2026-12-31; and a noisy Bayer raw whose noise comes in clumps, in any
-/// color, has it read at the clumps' strength by both denoisers,
-/// 2026-12-31.
+/// DNG's own hue map runs on the embedded route and its look table goes
+/// on with its own render, 2026-12-31; and a noisy Bayer raw whose
+/// noise comes in clumps, in any color, has it read at the clumps'
+/// strength by both denoisers, 2026-12-31.
 /// A picture whose aberration is not measured on a Bayer mosaic, and
 /// whose edit leaves Highlights, Midtones, Shadows, and Whites at zero,
 /// globally and in every mask, and has no refined mask under a Light
 /// section off with an Exposure set, and no Heal, and whose file has no
-/// grey profile, no such white, and no such tables under its own
-/// render, and is no picture file under the profiled denoise, and no
-/// denoised raw with such clumps, and whose lens correction moves no
-/// pixel, and with no straighten or perspective, renders as at 17.
+/// grey profile, no such white, no embedded hue map, and no look table
+/// under its own render, and is no picture file under the profiled
+/// denoise, and no denoised raw with such clumps, and whose lens
+/// correction moves no pixel, and with no straighten or perspective,
+/// renders as at 17.
 pub const PROCESS: u32 = 18;
 
 /// The process a state the user makes now takes: [`PROCESS`], or in a
