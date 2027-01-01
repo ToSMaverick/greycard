@@ -15,8 +15,8 @@ paired hue map restores, those files rendered roughly 45% desaturated.
 ## What we did
 
 - **Apply `ProfileHueSatMap` on the embedded route.** Whenever no DCP is
-  chosen (`settings.profile.is_none()`) and the frame carries at least
-  one valid `ProfileHueSatMap` in `DngTags::tables`, `prepare_inner`
+  chosen (`settings.profile.is_none()`) on a color frame that carries at
+  least one valid `ProfileHueSatMap` in `DngTags::tables`, `prepare_inner`
   builds `prepared.own_profile` from `Profile::from_frame(frame)` even
   when `frame.own_render()` is false, and `finish` applies its
   CCT-blended `MapStage` straight after the camera matrix. This runs
@@ -32,17 +32,19 @@ paired hue map restores, those files rendered roughly 45% desaturated.
   with `settings.profile_look`. A caller with `DevelopSettings::default()`
   (where `profile_look` is `true` for DCPs) never applies an embedded
   `ProfileLookTable` on the embedded route.
-- **Keep chosen DCPs and plain DNGs untouched.** Choosing a DCP still
-  skips `Profile::from_frame` and overrides the file's embedded hue map.
-  Plain DNGs without `ProfileHueSatMap` or an own render (such as
-  `dnglab` conversions) keep `own_profile: None` and develop bit-for-bit
-  as before.
+- **Keep chosen DCPs, monochrome DNGs, and plain DNGs untouched.**
+  Choosing a DCP still skips `Profile::from_frame` and overrides the
+  file's embedded hue map. Monochrome DNGs (`SensorLayout::Monochrome`)
+  skip hue maps as they skip the other color steps. Plain DNGs without
+  `ProfileHueSatMap` or an own render (such as `dnglab` conversions)
+  keep `own_profile: None` and develop bit-for-bit as before.
 
 ## The pictures kept
 
 `dng-decode-4` and process 18 from §1163 are not released yet, so this
 shares `dng-decode-4` and process 18 (as `dng-decode-3` did across two
-unreleased changes).
+unreleased changes). A camera match fitted on converted DNGs before
+this was fitted on the faded picture, so it may want a refit.
 
 ## Measured
 

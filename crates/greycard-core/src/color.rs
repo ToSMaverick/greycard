@@ -197,10 +197,13 @@ impl Profile {
     /// `ProfileToneCurve` where it has them. Its `ProfileHueSatMap`
     /// runs on the embedded route whenever no DCP is chosen; its
     /// `ProfileLookTable` and `ProfileToneCurve` stay with the file's
-    /// own render ([`RawFrame::own_render`]).
+    /// own render ([`RawFrame::own_render`]). A monochrome sensor's
+    /// frame has no color to calibrate and skips the color tables.
     pub fn from_frame(frame: &RawFrame) -> Result<Self> {
         let camera = profile_from_frame(frame)?;
-        let tables = frame.dng.tables.as_deref();
+        let tables = (frame.layout != SensorLayout::Monochrome)
+            .then_some(frame.dng.tables.as_deref())
+            .flatten();
         Ok(Profile {
             maps: tables.and_then(|t| t.maps_for(&camera)).map(Arc::new),
             look: tables.and_then(|t| t.look.clone()),

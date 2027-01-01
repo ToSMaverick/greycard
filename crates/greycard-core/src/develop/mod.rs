@@ -662,13 +662,13 @@ pub struct Prepared {
     /// here.
     pub gain_table: Option<gain_table::PlacedGainTable>,
     /// The file's own profile ([`color::Profile::from_frame`]), for a
-    /// file that carries a hue map, or a look table with its own
+    /// color file that carries a hue map, or a look table with its own
     /// render: applied in [`finish`] when no profile is chosen in its
     /// place. Its look table is kept only when the file offers its own
     /// render ([`RawFrame::own_render`]), and runs only when the
-    /// settings ask for that render. None where the settings name a
-    /// profile in its place: the file's own is not read then, and may
-    /// have no usable matrix.
+    /// settings ask for that render. None on a monochrome sensor, or
+    /// where the settings name a profile in its place: the file's own
+    /// is not read then, and may have no usable matrix.
     pub own_profile: Option<Arc<color::Profile>>,
     /// The seconds each step of the prepare took, in the order they
     /// ran, for a consumer's log.
@@ -1008,7 +1008,8 @@ fn prepare_inner(
         gain_table: gain_table::placed_of(frame),
         own_profile: match frame.dng.tables.as_deref() {
             Some(tables)
-                if settings.profile.is_none()
+                if frame.layout != SensorLayout::Monochrome
+                    && settings.profile.is_none()
                     && (frame.own_render() || !tables.maps.is_empty()) =>
             {
                 let mut profile = color::Profile::from_frame(frame)?;
@@ -1247,10 +1248,14 @@ pub fn finish(
     // Without a chosen DCP, the file's own profile stands in: its hue
     // map is part of the embedded calibration and runs with or without
     // the file's own render; its look table runs only with that render.
+    // A monochrome frame skips the profile's color tables as it skips
+    // the other color steps.
     let own = settings
         .gain_table
         .filter(|_| settings.profile.is_none() && prepared.gain_table.is_some());
-    let profile = settings.profile.as_ref().or(prepared.own_profile.as_ref());
+    let profile = (!prepared.monochrome)
+        .then(|| settings.profile.as_ref().or(prepared.own_profile.as_ref()))
+        .flatten();
     // The profile's map, straight after the matrix it is defined
     // against, and before anything that moves a pixel: this is the
     // last of the camera's own color. A map that does nothing is not
@@ -3648,6 +3653,51 @@ pub(crate) mod tests {
             ..default
         };
         assert_eq!(bits(&with_both, &chosen), bits(&without, &chosen));
+    }
+
+    /// A monochrome DNG that carries a `ProfileHueSatMap` (or is
+    /// developed under a DCP with one) skips the hue map, just as it
+    /// skips the other color steps.
+    #[test]
+    fn a_monochrome_dng_skips_its_hue_map() {
+        let mut map = HueSatMap::identity(4, 2, 1);
+        for e in &mut map.data {
+            e[2] = 0.5;
+        }
+        let bare = mono_frame(8, 6, |y, x| 150 + ((y * 8 + x) * 23 % 900) as u16);
+        let mut with_map = bare.clone();
+        with_map.dng.tables = Some(Arc::new(crate::dcp::DngTables {
+            maps: vec![(21, map.clone())],
+            look: Some(Arc::new(map.clone())),
+        }));
+
+        let own = color::Profile::from_frame(&with_map).unwrap();
+        assert!(own.maps.is_none() && own.look.is_none());
+
+        let default = DevelopSettings::default();
+        let prepared = prepare(&with_map, &default, false).unwrap();
+        assert!(prepared.own_profile.is_none());
+
+        let bits = |frame: &RawFrame, settings: &DevelopSettings| -> Vec<u32> {
+            let image = develop(frame, settings).unwrap().image;
+            image.data.iter().map(|v| v.to_bits()).collect()
+        };
+        let want = bits(&bare, &default);
+        assert_eq!(bits(&with_map, &default), want);
+
+        // Even under a chosen DCP carrying value-scaling hue map and
+        // look table.
+        let mut dcp_profile = color::Profile::embedded(color::monochrome_profile());
+        dcp_profile.maps = Some(Arc::new(crate::dcp::HueSatMaps {
+            primary: map.clone(),
+            secondary: None,
+        }));
+        dcp_profile.look = Some(Arc::new(map));
+        let chosen = DevelopSettings {
+            profile: Some(Arc::new(dcp_profile)),
+            ..default
+        };
+        assert_eq!(bits(&with_map, &chosen), want);
     }
 
     #[test]
